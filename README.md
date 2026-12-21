@@ -1,25 +1,27 @@
-# Wild Bowls · Self-order kiosk (prototype)
+# OAKBERRY Zurich · Self-order kiosk (prototype)
 
-Clickable 1080 × 1920 portrait kiosk prototype. It follows the OMK Kiosk V2 journey, uses Burger King's loyalty sign-in as the model for the loyalty step, and takes its branding, menu and photos from Wild Bowls (wild-bowls.com and the Wild Bowls pickup webshop).
+Clickable 1080 × 1920 portrait kiosk prototype. It follows the OMK Kiosk V2 journey, uses Burger King's loyalty sign-in as the model for the loyalty step, and takes its branding, menu and pictures from OAKBERRY (oakberry.com, Zurich shop: St. Annagasse 18, 8001 Zürich).
 
 **Run:** `python3 -m http.server 8765` in this folder, then open http://localhost:8765
 
+**Look:** the outline theme (thick outlines, hard offset shadows, sticker tilts, smooth colour-sweep transitions) lives in `theme-outline.css`, loaded after `styles.css`. Remove its `<link>` in `index.html` to get the previous look back.
+
 ## Journey
-1. **Splash**: "Bowls, Smoothies & Brunch." over a looping, silent video of açaí, bowls, coffee and matcha being made (from the wild-bowls.com homepage, `assets/video/wild-bowls-splash.mp4`). Tap anywhere.
-2. **Dine in / Take away**: Multicolour 2D illustrations (tray with an açaí bowl and a smoothie; paper bag with greens and a Wild Bowls cup).
-3. **Wild Club (loyalty)**: Scan a QR code or enter a short code, see the "Rewards, your way!" tiers, or skip and continue.
-4. **Menu**: Category rail (Popular, Açaí bowls, Hearty bowls, Toast & brunch, Build your own, Smoothies, Refreshers, Coffee & matcha, Sweet treats) with **My Offers** and **Scan item** at the bottom, a Harvest Poké autumn promo, a 2-column grid, and a cart bar with item thumbnails and Checkout.
-5. **My Offers**: Member card, path to the next tier, visit streak, today's challenge, "Rewards you can use" (redeem a reward to add it to the order), and vouchers (claim or unclaim).
-6. **Scan item**: A looping tutorial video of a hand scanning a bottle at the kiosk (`assets/video/scan-tutorial.mp4`; tap it to simulate a scan) for bottled drinks, a list of scanned items with quantities, and "Add to cart".
-7. **Item sheet → Customise stepper**: Size (açaí) or Protein (hearty bowls) → Toppings / Extras → Leave out → Related suggestions with this item (sweet treats and drinks shown open; pick a treat, a drink, both or neither. One item is added at its menu price, and a treat plus a drink together become a Wild Combo for CHF 7.90) → Review. Build-your-own bowls and combos open a one-page choice sheet instead.
+1. **Splash**: "Not just açaí, it's OAKBERRY." under a photo from oakberry.com (`assets/oak/splash.webp`). Tap anywhere.
+2. **Dine in / Take away**: Illustrations made with OAKBERRY's own cup art.
+3. **OAK Club (loyalty)**: Scan a QR code or enter a short code, see the "Rewards, your way!" tiers, or skip and continue.
+4. **Menu**: Category rail (Popular, Açaí bowls, Signature bowls, Açaí smoothies, Signature smoothies, Protein shakes, Snacks, Drinks) with **My Offers** and **Scan item** at the bottom, a banner for The Oak bowl, a 2-column grid, and a cart bar.
+5. **My Offers**: Points card with progress to the next reward, rewards (redeem with points), vouchers (claim or unclaim) and offered items (a reduced price plus points, once per order).
+6. **Scan item**: A looping tutorial video of a hand scanning a bottle at the kiosk (`assets/video/scan-tutorial.mp4`; tap it to simulate a scan) for OAKBARs and packaged drinks, a list of scanned items with quantities, and "Add to cart".
+7. **Item sheet → Customise stepper**: Toppings (bowls: unlimited; smoothies: up to 3) or Leave out (signature bowls) → Related suggestions (an OAKBAR and a drink; both together = OAK Combo price) → Review. The + button on a plain bowl or smoothie opens the toppings step.
 8. **Checkout upsell**: The cart bar's Checkout opens a full-height bottom sheet titled "Most popular items". It shows 8 crowd favourites as tinted photo cards with an **Add to cart** button (it changes to "In cart · n"), plus a bottom bar with cart thumbnails, the total and **Checkout anyway**.
 9. **My Orders (cart)**:
    - Item list, plus **Add more items**, **Scan new item**, and **Discount coupons**.
    - **Tip** for the crew: 2%, 5%, 10%, or a custom amount on a keypad.
    - **You may also like**: a collapsible upsell row.
-   - **Promo code** with an on-screen keyboard.
+   - **Voucher / Gift card**: one field with an on-screen keyboard. A voucher lowers the total, a gift card pays part or all of it; one of each per order.
    - **Loyalty discounts**, paid for with points.
-   - Summary: sub total, rewards, coupon, promo, loyalty, tip, total incl. 8.1% VAT, and points earned.
+   - Summary: sub total, rewards, coupon, voucher, loyalty, tip, gift card, total incl. 8.1% VAT, and points earned.
 10. **Payment**:
    - Select payment type: TWINT QR or "Pay with card", with a 90 s reset.
    - Card: "Use your card for the payment", then "Your transaction is successful".
@@ -45,36 +47,36 @@ Also included: a loyalty profile pop-up (tap the member chip in the header) show
 | Screen | URL hash |
 |---|---|
 | Loyalty | `#screen=loyalty` · `&modal=signin:code&code=48` · `&modal=welcome` |
-| Menu (with cart) | `#screen=menu&demo=1` · `&cat=hearty` |
+| Menu (with cart) | `#screen=menu&demo=1` · `&cat=signature` |
 | Checkout upsell | `#screen=menu&demo=1&modal=popular` |
 | My Offers (member / guest) | `#screen=menu&cat=offers&demo=1` · `&demo=guest` |
 | Scan item (empty / scanned) | `#screen=scan&demo=1` · `&scanned=1` |
-| Item sheet | `#screen=menu&modal=item:harvest-poke` · `item:byo-acai` |
-| Customise step | `#screen=custom&item=harvest-poke&step=3` |
+| Item sheet | `#screen=menu&modal=item:bowl-works` |
+| Customise step | `#screen=custom&item=bowl-works&step=1` |
 | My Orders (member / guest) | `#screen=cart&demo=1` · `#screen=cart&demo=guest` |
-| Promo / coupons | `#screen=cart&demo=1&modal=promo` · `&modal=coupons` |
+| Voucher, gift card, coupons | `#screen=cart&demo=1&modal=promo` · `&modal=giftcard` · `&gift=5000100020007781` · `&modal=coupons` |
 | Payment | `#screen=pay&demo=1` · `&phase=card` · `&phase=success` |
 | Thank you | `#screen=done&demo=1` |
 | Profile pop-up | `#screen=menu&demo=1&modal=profile` |
 | Printing | `#screen=printing&demo=1` |
 
 ## Design
-- **Brand:** Wild Bowls wordmark and bowl logomark from wild-bowls.com (`assets/wb-logo*.svg`, `assets/wb-mark*.svg`).
-- **Type:** Barlow Condensed (OFL, self-hosted) for headings, standing in for the site's Americane Condensed, which needs a commercial licence. Arial / Helvetica for body text, as on the site.
+- **Brand:** OAKBERRY wordmark from oakberry.com (`assets/oak/logo.svg`, `logo-light.svg`); `mark.svg` is the "O" of that wordmark on purple.
+- **Type:** Barlow Condensed (OFL, self-hosted) for headings and Arial / Helvetica for body text. OAKBERRY's own Nexa Slab needs a commercial licence, so it is not used.
 - **Icons:** Google Material Symbols Rounded, plus custom multicolour 2D SVGs for dine in, take away, and the scanner.
-- **Colours** (from wild-bowls.com):
-  - Aubergine `#382C38`: text and primary buttons.
-  - Cream `#F6F4EF`: page background.
-  - Sage `#E2E8DF` and `#BFC9BC`: tints. Deeper sage `#6E8468` is the accent.
-  - Grey `#696469`: secondary text.
-- **Menu & prices:** wild-bowls.com/menu and the pickup webshop (autumn 2026), including sizes, proteins and add-ons. Açaí topping prices, the Wild Combo, rewards, coupons and promo codes (`WILD10`, `LETSBOWL`) are prototype values.
-- **Images:** Product photos from the Wild Bowls webshop, plus site photos for the splash and the pancakes crop (`assets/original` = full size, `assets/img` = kiosk size). The Pumpkin & Mushroom Caesar has no photo online, so it shows an icon tile.
-- The previous Burger Meister images and logo are kept in `_burger-meister-assets/`.
+- **Colours** (from oakberry.com, set in `theme-outline.css`):
+  - Purple `#4A1F60`: header, rail, text. Dark purple `#240931`: outlines and shadows.
+  - Off-white `#F5EEE0`: page background.
+  - Yellow `#FFBA31`: main buttons, selected states, page transition.
+  - Coral `#D4363F`: second accent, close to the coral on the cups.
+- **Menu & prices:** product range and toppings from oakberry.com; CHF prices, ml sizes, signature recipes and protein shakes from the Zurich shop's Uber Eats menu (December 2026; delivery prices may differ from in-store). Prototype values: OAKBAR and OAKOMBUCHA prices, topping surcharges (the site lists them in USD), the OAK Combo, club, rewards, offered items, coupons, voucher codes (`OAK10`, `ACAI5`) and gift cards (5000 1000 2000 7781 = CHF 20, … 3004 = CHF 150, … 0000 = empty).
+- **Images:** `assets/oak`, from oakberry.com. The site has one drawing per cup size, so signature bowls, signature smoothies and shakes share the 500 ml cup on different tile colours. Paç.Oak and Water have no picture there and show an icon tile.
+- The earlier Wild Bowls images and logo are still in `assets/`, unused. The previous Burger Meister images and logo are kept in `_burger-meister-assets/`.
 
 ## Files
 `index.html` · `styles.css` · `app.js` (screens, state, flow) · `data.js` (menu, extras, rewards) · `assets/`
 
 ## Figma export
-The full design (39 screens and pop-ups at 1080 × 1920, as editable layers) is in Figma: OMK KIOSK – V2 → page "⚡ Template V5", grouped in six flow sections.
+The full design (39 screens and pop-ups at 1080 × 1920, as editable layers) is in Figma: OMK KIOSK – V2 → page "⚡ Template V5", grouped in six flow sections. That Figma page still shows the earlier Wild Bowls version.
 - `?capture=1` renders the stage at exactly 1080 × 1920 with animations finished (combine with any deep link, e.g. `?capture=1#screen=cart&demo=1`; `&contrast=1` turns on high contrast).
 - `tools/figma-export.js` (dev only) converts the rendered screen into an SVG with editable text, vector icons and image fills. Call `figmaExportSVG()` in capture mode, or open `?capture=1&export=1` to write the SVG into a `<textarea id="figma-svg">`.
