@@ -1,24 +1,25 @@
-/* Wild Bowls self-order kiosk – clickable prototype (v2).
-   Journey: Splash → Dine in / Take away → Wild Club → Menu (+ My Offers, Scan) → Item → Customise
+/* OAKBERRY self-order kiosk – clickable prototype (v2).
+   Journey: Splash → Dine in / Take away → OAK Club → Menu (+ My Offers, Scan) → Item → Customise
             → My Orders (tips, upsell, promo, coupons, loyalty) → Payment → Thank you → Receipt */
 
 const $stage = document.getElementById('stage');
 const byId = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
-for (const s of SCAN_ITEMS) byId[s.id] = { ...s, type: 'drink', cat: [], desc: s.sub, scanned: true };
+for (const s of SCAN_ITEMS) byId[s.id] = { ...s, type: s.drink ? 'drink' : 'snack', cat: [], desc: s.sub, scanned: true };
 
 const fmt = (n) => 'CHF ' + n.toFixed(2);
 const pts = (n) => Math.round(n).toLocaleString('de-CH').replace(/’/g, "'");
 const ic = (name, cls = '') => `<span class="ms ${cls}">${name}</span>`;
-/* related-suggestion summary: "Wild Combo: treat & drink" when both, otherwise "+ item" */
+/* related-suggestion summary: "OAK Combo: bar & drink" when both, otherwise "+ item" */
 const suggestionText = (mm) => {
   const side = MENU_SIDES.find((x) => x.id === mm.side)?.name, drink = MENU_DRINKS.find((x) => x.id === mm.drink)?.name;
-  return (side && drink ? `Wild Combo: ${side} & ${drink}` : `+ ${side || drink}`) + (mm.coffee ? ' + coffee' : '');
+  return (side && drink ? `OAK Combo: ${side} & ${drink}` : `+ ${side || drink}`) + (mm.coffee ? ' + coffee' : '');
 };
 const isCustom = (it) => CUSTOM_TYPES.includes(it.type);              // opens the customise stepper
-const isBowl = (it) => ['acai', 'hearty'].includes(it.type) || !!it.bowl;   // coupon scope
+const isBowl = (it) => ['bowl', 'signature'].includes(it.type) || !!it.bowl;   // coupon scope
 const baseOf = (it, id) => it.bases?.opts.find((b) => b.id === id);
 const extrasFor = (it) => EXTRAS.filter((e) => e.for.includes(it.type));
-const imgTag = (name, filter, alt = '') => `<img src="${IMG(name)}" alt="${alt}" ${filter ? `style="filter:${filter}"` : ''}>`;
+/* product art is a cut-out on its own tile colour (PICS in data.js) */
+const imgTag = (name, filter, alt = '') => `<img src="${IMG(name)}" alt="${alt}" ${PICS[name] ? `class="cut" style="--tile:${PICS[name][1]}"` : filter ? `style="filter:${filter}"` : ''}>`;
 /* member avatar: photo when there is one, otherwise the initial */
 const avatarIn = (m) => (m.photo ? `<img src="${IMG(m.photo)}" alt="${m.name}">` : m.name[0]);
 const thumb = (it) => it.img ? imgTag(it.img, it.filter, it.name)
@@ -30,20 +31,20 @@ const optThumb = (o) => o.img ? imgTag(o.img, o.filter) : `<span class="ms">${o.
 const fresh = () => ({
   screen: 'splash', orderType: null, member: null, cart: [], cat: 'popular',
   modal: null, cz: null, pay: null, orderNo: null, receipt: null, returnTo: null, lang: 'EN',
-  tip: null, promo: null, coupon: null, loyalty: null, claimed: ['c-treat'], mayLikeOpen: true, scan: null,
+  tip: null, promo: null, gift: null, coupon: null, loyalty: null, claimed: ['c-treat'], mayLikeOpen: true, scan: null,
 });
 let S = fresh();
 let prev = { screen: null, modal: null, count: 0 };
 let uid = 1;
 
 /* ---------------- pricing ---------------- */
-function lineKey(l) { return JSON.stringify([l.itemId, l.mods, l.reward || 0]); }
+function lineKey(l) { return JSON.stringify([l.itemId, l.mods, l.reward || 0, l.offer || 0]); }
 function unitPrice(item, mods) {
   if (!mods) return item.price;
   let p = item.price;
   p += baseOf(item, mods.base)?.price || 0;
   for (const [id, q] of Object.entries(mods.extras || {})) p += (EXTRAS.find((e) => e.id === id)?.price || 0) * q;
-  if (mods.menu) {   // related suggestions: treat + drink together = Wild Combo price; a single pick = its own menu price
+  if (mods.menu) {   // related suggestions: treat + drink together = OAK Combo price; a single pick = its own menu price
     const { side, drink } = mods.menu;
     if (side && drink) p += MENU_PRICE + (MENU_SIDES.find((s) => s.id === side)?.price || 0) + (MENU_DRINKS.find((d) => d.id === drink)?.price || 0);
     else p += byId[side || drink]?.price || 0;
@@ -69,6 +70,7 @@ function modsText(item, mods) {
   }
   return out.join(' · ');
 }
+const offerOf = (l) => OFFERED_ITEMS.find((o) => o.id === l.offer);   // offered item: points plus a reduced price, once per order
 const paidLines = () => S.cart.filter((l) => !l.reward);
 const cartCount = () => S.cart.reduce((a, l) => a + l.qty, 0);
 const itemsTotal = () => paidLines().reduce((a, l) => a + l.unit * l.qty, 0);
@@ -76,7 +78,7 @@ const rewardValue = () => S.cart.reduce((a, l) => a + (l.reward ? byId[l.itemId]
 function couponDisc() {
   const c = COUPONS.find((x) => x.id === S.coupon); if (!c) return 0;
   if (c.chf) return paidLines().some((l) => isBowl(byId[l.itemId])) ? c.chf : 0;
-  const scope = paidLines().filter((l) => (c.scope === 'bowl' ? isBowl(byId[l.itemId]) : byId[l.itemId].type === 'drink'));
+  const scope = paidLines().filter((l) => (c.scope === 'bowl' ? isBowl(byId[l.itemId]) : ['drink', 'smoothie'].includes(byId[l.itemId].type)));
   return scope.reduce((a, l) => a + l.unit * l.qty, 0) * c.pct / 100;
 }
 const promoDisc = () => { const p = PROMO_CODES[S.promo]; if (!p) return 0; return p.chf ? Math.min(p.chf, itemsTotal()) : itemsTotal() * p.pct / 100; };
@@ -87,10 +89,15 @@ function tipAmount() {
   return S.tip.pct ? Math.round(discounted() * S.tip.pct) / 100 : S.tip.chf;
 }
 const total = () => discounted() + tipAmount();
+/* A gift card pays part or all of the total (tip included); a voucher lowers the total. Both can be used on one order.
+   S.gift = { no, paid }: paid is fixed once the payment went through, so the receipt keeps its figures. */
+const cents = (n) => Math.round(n * 100) / 100;
+const giftUsed = () => (S.gift ? S.gift.paid ?? Math.min(GIFT_CARDS[S.gift.no].balance, cents(total())) : 0);
+const due = () => Math.max(0, cents(cents(total()) - giftUsed()));
+const giftTail = (no) => '•• ' + no.slice(-4);
 const earnPoints = () => Math.round(discounted() * POINTS_PER_CHF);
-const pointsUsed = () => S.cart.reduce((a, l) => a + (l.reward || 0) * l.qty, 0) + (LOYALTY_DISCOUNTS.find((x) => x.id === S.loyalty)?.cost || 0);
+const pointsUsed = () => S.cart.reduce((a, l) => a + ((l.reward || 0) + (l.offer ? offerOf(l).pts : 0)) * l.qty, 0) + (LOYALTY_DISCOUNTS.find((x) => x.id === S.loyalty)?.cost || 0);
 const avail = () => (S.member ? S.member.points - pointsUsed() : 0);
-function tierOf(p) { let t = 0; TIERS.forEach((x, i) => { if (p >= x.at) t = i; }); return t; }
 
 function addToCart(itemId, mods = null, qty = 1, reward = 0, silent = false) {
   const item = byId[itemId];
@@ -113,7 +120,7 @@ function toast(item, text, icon = 'check_circle') {
 }
 /* image flies from the tapped card into the cart bar */
 function flyFrom(srcEl) {
-  const img = srcEl?.closest('.pp, .card, .like, .sheet, .rw')?.querySelector('img');
+  const img = srcEl?.closest('.pp, .card, .like, .sheet, .mo-rw, .mo-of')?.querySelector('img');
   const bag = $stage.querySelector('.pp-bar .bag') || $stage.querySelector('.cartbar .bag, .ord-head .bag');
   if (!img || !bag) return;
   const st = $stage.getBoundingClientRect(), k = st.width / 1080;
@@ -123,7 +130,51 @@ function flyFrom(srcEl) {
   $stage.appendChild(c);
   const dx = (b.left + b.width / 2 - a.left - a.width / 2) / k, dy = (b.top + b.height / 2 - a.top - a.height / 2) / k;
   c.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1 }, { transform: `translate(${dx * .5}px, ${dy * .5 - 160}px) scale(.55)`, opacity: 1, offset: .55 },
-    { transform: `translate(${dx}px, ${dy}px) scale(.12)`, opacity: .2 }], { duration: 700, easing: 'cubic-bezier(.5,0,.4,1)' }).onfinish = () => c.remove();
+    { transform: `translate(${dx}px, ${dy}px) scale(.12)`, opacity: .2 }], { duration: 700, easing: 'cubic-bezier(.5,0,.4,1)' }).onfinish = () => { c.remove(); boom(bag); };
+}
+/* outline theme effects: star burst when an item lands in the cart, smooth colour sweep between screens,
+   soft dissolve for changes inside a screen (categories, steps, payment phases) */
+const calm = () => CAPTURE || matchMedia('(prefers-reduced-motion: reduce)').matches;
+function boom(target) {
+  if (calm() || !target.isConnected) return;
+  const st = $stage.getBoundingClientRect(), k = st.width / 1080, b = target.getBoundingClientRect();
+  const el = document.createElement('div');
+  el.className = 'boom fx';
+  el.style.left = (b.left + b.width / 2 - st.left) / k + 'px'; el.style.top = (b.top + b.height / 2 - st.top) / k + 'px';
+  el.innerHTML = Array.from({ length: 10 }, (_, n) => `<i style="--a:${n * 36}deg;--d:${120 + (n % 3) * 50}px"></i>`).join('');
+  $stage.appendChild(el);
+  setTimeout(() => el.remove(), 900);
+}
+/* Soft dissolve: the old view stays on top as a frozen layer and fades away over the finished new one.
+   Parts that are the same in both (header, rail, cart bar) simply stay put. */
+const DISSOLVE_MS = 520, SWEEP_MS = 1000;
+const SCROLLERS = '.catalog, .content, .mo-row, .pp-scroll, .rail, .sheet';
+function freezeView(sweep) {
+  const old = [...$stage.children].filter((n) => n.matches('.screen, .overlay'));
+  if (!old.length || CAPTURE) return null;
+  const at = old.flatMap((n) => [n, ...n.querySelectorAll(SCROLLERS)]).map((n) => [n, n.scrollTop, n.scrollLeft]);
+  const el = document.createElement('div');
+  el.className = 'ghost fx'; el.inert = true;
+  el.append(...old);
+  return () => {
+    $stage.appendChild(el);
+    at.forEach(([n, y, x]) => { n.scrollTop = y; n.scrollLeft = x; });
+    if (sweep) return sweepAway(el);
+    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DISSOLVE_MS, easing: 'cubic-bezier(.45, 0, .55, 1)', fill: 'forwards' });
+    setTimeout(() => el.remove(), DISSOLVE_MS + 30);
+  };
+}
+/* Colour sweep: one diagonal band in the primary colour glides across; behind it the frozen old view is cut away along the same edge.
+   x = where the edge meets the bottom of the 1080 × 1920 stage; at the top it is 408px further right (12° lean). */
+function sweepAway(old) {
+  const timing = { duration: SWEEP_MS, easing: 'cubic-bezier(.45, .05, .4, 1)', fill: 'forwards' };
+  const from = -640, to = 1300, cut = (x) => `polygon(${x + 408}px 0, 2200px 0, 2200px 1920px, ${x}px 1920px)`;
+  const band = document.createElement('div');
+  band.className = 'sweep fx';
+  $stage.appendChild(band);
+  old.animate([{ clipPath: cut(from) }, { clipPath: cut(to) }], timing);
+  band.animate([from, to].map((x) => ({ transform: `translateX(${x - 6}px) skewX(-12deg)` })), timing);
+  setTimeout(() => { old.remove(); band.remove(); }, SWEEP_MS + 30);
 }
 function countUp(root) {
   root.querySelectorAll('[data-count]').forEach((el) => {
@@ -146,14 +197,14 @@ function reset() { clearInterval(doneTimer); clearInterval(payTimer); S = fresh(
 function header({ back = null, showChip = true } = {}) {
   /* user button: member photo when signed in (opens the profile), otherwise a person icon (goes to sign-in) */
   const user = S.member
-    ? `<button class="icon-btn user-btn member" aria-label="${S.member.name}'s Wild Club profile" onclick="A.modal({type:'profile'})"><span class="av">${avatarIn(S.member)}</span></button>`
-    : `<button class="icon-btn user-btn" aria-label="Sign in to Wild Club" onclick="A.signinFrom()">${ic('person')}</button>`;
+    ? `<button class="icon-btn user-btn member" aria-label="${S.member.name}'s OAK Club profile" onclick="A.modal({type:'profile'})"><span class="av">${avatarIn(S.member)}</span></button>`
+    : `<button class="icon-btn user-btn" aria-label="Sign in to OAK Club" onclick="A.signinFrom()">${ic('person')}</button>`;
   return `<header class="header">
     <div class="left">
       ${back ? `<button class="icon-btn" aria-label="Back" onclick="${back}">${ic('arrow_back')}</button>` : ''}
       <button class="icon-btn" aria-label="Start over" onclick="A.modal({type:'restart'})">${ic('restart_alt')}</button>
     </div>
-    <div class="brand"><img src="assets/wb-logo.svg" alt="Wild Bowls"></div>
+    <div class="brand"><img src="assets/oak/logo-light.svg" alt="OAKBERRY"></div>
     <div class="right">
       <button class="icon-btn" aria-label="Allergens" onclick="A.modal({type:'allergen'})">${ic('description')}</button>
       ${showChip ? user : ''}
@@ -165,7 +216,7 @@ const a11yBtn = () => `<button class="icon-btn ${$stage.classList.contains('cont
 const tools = () => langBtn() + a11yBtn();
 
 function tagHtml(t) {
-  const map = { Vegan: ['eco', 'veg'], 'Vegan base': ['eco', 'veg'], 'Plant-based': ['eco', 'veg'], Seasonal: ['park', 'hot'], Protein: ['fitness_center', ''], 'Organic açaí': ['verified', ''], Homemade: ['favorite', ''] };
+  const map = { Vegan: ['eco', 'veg'], 'Vegan base': ['eco', 'veg'], 'Plant-based': ['eco', 'veg'], Seasonal: ['park', 'hot'], Protein: ['fitness_center', ''], 'Organic açaí': ['verified', ''], New: ['star', 'hot'] };
   const [i, c] = map[t] || ['label', ''];
   return `<span class="tag ${c}">${ic(i)}${t}</span>`;
 }
@@ -173,46 +224,27 @@ function tagHtml(t) {
 /* animated success tick */
 const tick = (size = 180) => `<svg class="tick" width="${size}" height="${size}" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/><path d="M29 52 l14 14 l29 -31"/></svg>`;
 
-/* multicolour 2D illustrations (dine in / take away) in the Wild Bowls palette */
+/* dine in / take away: OAKBERRY's own cup art on a table and in a paper bag */
+const art = (n, x, y, h) => `<image href="assets/oak/${n}.webp" x="${x}" y="${y}" width="90" height="${h}" preserveAspectRatio="xMidYMax meet"/>`;
 const ART_DINE = `<svg viewBox="0 0 240 240" class="art2d" aria-hidden="true">
-  <ellipse cx="120" cy="214" rx="100" ry="10" fill="#382C38" opacity=".14"/>
-  <g class="a-cup"><rect x="64" y="20" width="8" height="54" rx="4" fill="#8FA48A" transform="rotate(14 68 48)"/>
-  <path d="M38 72 h54 l-7 96 h-40 z" fill="#C2577A"/><path d="M40 98 h50 l-1.6 22 h-46.8 z" fill="#382C38"/>
-  <circle cx="65" cy="109" r="5" fill="#F6F4EF"/>
-  <rect x="33" y="62" width="64" height="14" rx="7" fill="#F6F4EF"/><path d="M80 84 l-4 76" stroke="#fff" stroke-width="5" opacity=".35" stroke-linecap="round"/></g>
-  <rect x="16" y="166" width="208" height="38" rx="16" fill="#382C38"/><rect x="16" y="166" width="208" height="14" rx="7" fill="#4E3D4E"/>
-  <rect x="30" y="158" width="180" height="14" rx="5" fill="#F6F4EF"/><path d="M30 165 h180" stroke="#D6D5CE" stroke-width="2" stroke-dasharray="6 6"/>
-  <g class="a-bowl">
-  <path d="M90 112 h124 q0 52 -62 52 q-62 0 -62 -52 z" fill="#FFFFFF"/><path d="M93 128 h118 q-3 10 -8 16 h-102 q-5 -6 -8 -16 z" fill="#E2E8DF"/>
-  <ellipse cx="152" cy="112" rx="62" ry="13" fill="#5B2A4E"/>
-  <g fill="#F3E3A6" stroke="#E2CC80" stroke-width="1.5"><circle cx="112" cy="110" r="7"/><circle cx="124" cy="104" r="7"/><circle cx="122" cy="116" r="7"/></g>
-  <g fill="#C99A5B"><rect x="168" y="102" width="7" height="5" rx="2"/><rect x="178" y="108" width="6" height="5" rx="2"/><rect x="170" y="112" width="7" height="5" rx="2"/><rect x="186" y="104" width="6" height="4" rx="2"/><rect x="160" y="108" width="6" height="5" rx="2"/></g>
-  <g fill="#2E3A6B"><circle cx="142" cy="106" r="5"/><circle cx="150" cy="114" r="5"/><circle cx="140" cy="117" r="4.5"/><circle cx="153" cy="102" r="4.5"/></g>
-  <path d="M150 96 q8 -16 22 -14 q-4 14 -22 14 z" fill="#6E8468"/><path d="M150 96 q-12 -12 -22 -6 q8 10 22 6 z" fill="#8FA48A"/></g>
-</svg>`;
+  ${art('smoothie-works', 34, 34, 134)}${art('bowl-works', 112, 24, 144)}
+  <rect x="14" y="166" width="212" height="20" rx="8" fill="#FFBA31" stroke="#240931" stroke-width="4"/>
+  <path d="M46 186 v30 M194 186 v30" stroke="#240931" stroke-width="12" stroke-linecap="round"/></svg>`;
 const ART_TAKE = `<svg viewBox="0 0 240 240" class="art2d" aria-hidden="true">
-  <ellipse cx="120" cy="214" rx="100" ry="10" fill="#382C38" opacity=".14"/>
-  <g class="a-leaves"><path d="M84 92 q-10 -40 14 -58 q10 30 -14 58 z" fill="#6E8468"/><path d="M100 92 q8 -44 36 -52 q-4 34 -36 52 z" fill="#8FA48A"/>
-  <path d="M116 94 q22 -30 44 -24 q-14 26 -44 24 z" fill="#6E8468"/></g>
-  <path d="M46 84 h122 l8 124 h-138 z" fill="#D9C4A0"/><path d="M168 84 l28 14 l2 104 l-22 6 z" fill="#C2AB84"/>
-  <path d="M46 84 h122 v16 l-10 -6 -10 6 -10 -6 -10 6 -10 -6 -10 6 -10 -6 -10 6 -10 -6 -10 6 -10 -6 -12 6 z" fill="#E6D6B8"/>
-  <circle cx="107" cy="150" r="30" fill="#382C38"/>
-  <path d="M90 146 h34 q0 18 -17 18 q-17 0 -17 -18 z" fill="#F6F4EF"/><path d="M108 144 q4 -10 12 -10 q-2 8 -12 10 z" fill="#F6F4EF"/><path d="M106 144 q-6 -8 -12 -4 q4 6 12 4 z" fill="#F6F4EF"/>
-  <g class="a-cup2"><path d="M160 122 h54 l-6 86 h-42 z" fill="#5B2A4E"/><rect x="165" y="150" width="44" height="14" fill="#382C38"/>
-  <text x="187" y="160.5" text-anchor="middle" font-size="8" font-weight="700" font-family="Barlow Condensed, Arial" fill="#F6F4EF" letter-spacing=".5">WILD BOWLS</text>
-  <path d="M156 114 q31 -14 62 0 v10 h-62 z" fill="#F6F4EF" opacity=".92"/><circle cx="172" cy="112" r="4" fill="#2E3A6B"/><circle cx="182" cy="110" r="4" fill="#2E3A6B"/><rect x="190" y="108" width="7" height="5" rx="2" fill="#C99A5B"/></g>
-</svg>`;
+  ${art('smoothie-works', 40, 14, 130)}${art('oakbar-banana', 108, 8, 130)}
+  <path d="M42 96 l13 -10 13 10 13 -10 13 10 13 -10 13 10 13 -10 13 10 13 -10 13 10 13 -10 13 10 v120 h-156 z" fill="#FFBA31" stroke="#240931" stroke-width="4" stroke-linejoin="round"/>
+  <image href="assets/oak/logo.svg" x="58" y="142" width="124" height="22"/></svg>`;
 
 /* ---------------- screens ---------------- */
 const screens = {};
 
 screens.splash = () => `
 <section class="screen splash" onclick="A.go('ordertype')">
-  <div class="hero"><video src="assets/video/wild-bowls-splash.mp4" poster="assets/img/splash-video-poster.jpg" autoplay muted loop playsinline aria-label="Açaí, bowls, coffee and matcha in the making"></video></div><div class="shade"></div>
-  <div class="top"><img src="assets/wb-logo.svg" alt="Wild Bowls"></div>
+  <div class="hero"><img src="assets/oak/splash.webp" alt="A hand holding an OAKBERRY açaí bowl"></div><div class="shade"></div>
+  <div class="top"><img src="assets/oak/logo-light.svg" alt="OAKBERRY"></div>
   <div class="content stagger">
-    <p class="eyebrow">Let's bowl!</p>
-    <h1 class="h-xl" style="margin-top:20px">Bowls, Smoothies<br><span class="yellow">&amp; Brunch.</span></h1>
+    <p class="eyebrow">#RespectTheOAK</p>
+    <h1 class="h-xl" style="margin-top:20px">Not just açaí,<br><span class="yellow">it's OAKBERRY.</span></h1>
     <button class="btn btn-primary btn-block tap">${ic('touch_app', 'fill')} Tap to order</button>
   </div>
   <div class="powered"><span class="pw">Powered by <b>ORDERMONKEY</b></span><div class="pw-tools">${langBtn()}${a11yBtn()}</div></div>
@@ -223,7 +255,7 @@ screens.ordertype = () => `
   ${header({ back: "A.go('splash')", showChip: false })}
   <div class="body-wrap">
     <div class="stagger">
-    <h1 class="h-lg">Where will you<br><span class="yellow">enjoy</span> your bowl?</h1></div>
+    <h1 class="h-lg">Where will you<br><span class="yellow">enjoy</span> your OAK?</h1></div>
     <div class="choices stagger">
       <button class="choice" onclick="A.setType('dine', this)">
         <div class="bubble">${ART_DINE}</div>
@@ -236,8 +268,8 @@ screens.ordertype = () => `
     </div>
     <div class="loyal-teaser rise" style="--i:4">
       ${ic('stars', 'fill')}
-      <div style="flex:1"><div class="h-xs">Wild Club members earn points on every order</div>
-      <div class="small" style="margin-top:8px">Sign in on the next step with the Wild Bowls app.</div></div>
+      <div style="flex:1"><div class="h-xs">OAK Club members earn points on every order</div>
+      <div class="small" style="margin-top:8px">Sign in on the next step with the OAKBERRY app.</div></div>
     </div>
     <div style="margin-top:auto;display:flex;justify-content:space-between;align-items:center">
       <span class="small">Prices in CHF, incl. VAT</span><div style="display:flex;gap:16px">${tools()}</div>
@@ -251,7 +283,7 @@ screens.loyalty = () => {
 <section class="screen loyalty">
   <button class="skip-top" onclick="A.afterLoyalty()">Continue without the app ${ic('chevron_right')}</button>
   <div class="inner">
-    <div class="club-mark rise"><img class="club-logo" src="assets/wb-logo.svg" alt="Wild Bowls"></div>
+    <div class="club-mark rise"><img class="club-logo" src="assets/oak/logo.svg" alt="OAKBERRY"></div>
     ${m ? `
       <h1 class="h-lg rise" style="--i:1">Hi ${m.name}, you have<br><span class="yellow"><span data-count="${avail()}">${pts(avail())}</span> points</span></h1>
       <p class="lead rise" style="--i:2">You're signed in. Redeem rewards in My Offers or when you review your order.</p>` : `
@@ -291,61 +323,50 @@ function offersHtml() {
     <div class="offers-lock rise">
       <div class="lock-ico">${ic('lock', 'fill')}</div>
       <h1 class="h-md" style="margin-top:36px">Your offers live here</h1>
-      <p class="lead" style="margin-top:16px">Sign in with the Wild Bowls app to see your points, rewards and personal vouchers.</p>
-      <button class="btn btn-primary" style="margin-top:44px" onclick="A.signinFrom('menu')">${ic('qr_code_scanner')} Sign in to Wild Club</button>
+      <p class="lead" style="margin-top:16px">Sign in with the OAKBERRY app to see your points, rewards and personal vouchers.</p>
+      <button class="btn btn-primary" style="margin-top:44px" onclick="A.signinFrom('menu')">${ic('qr_code_scanner')} Sign in to OAK Club</button>
       <div class="tiers" style="margin-top:64px;grid-template-columns:repeat(3,1fr)">${REWARDS.slice(0, 3).map((r) => { const it = byId[r.item]; return `<div class="tier"><div class="p">${ic('stars', 'fill')}${r.pts}</div>${imgTag(it.img, it.filter)}<div class="n">${r.label}</div></div>`; }).join('')}</div>
     </div>`;
-  const tI = tierOf(m.points), cur = TIERS[tI], next = TIERS[tI + 1];
-  const toNext = next ? next.at - m.points : 0;
-  const span = next ? next.at - cur.at : 1, done = next ? (m.points - cur.at) / span : 1;
-  const nodes = 7, youAt = Math.max(1, Math.min(nodes - 2, Math.round(done * (nodes - 1))));
-  const path = Array.from({ length: nodes }, (_, i) => {
-    if (i === 0) return `<div class="nd done lbl"><span>${ic('check')}</span><em>${cur.name}</em></div>`;
-    if (i === nodes - 1) return `<div class="nd gift lbl"><span>${ic('redeem', 'fill')}</span><em>${next ? next.name : 'Max'}</em></div>`;
-    if (i === youAt) return `<div class="nd you"><b class="you-tag">You</b><span>${pts(m.points)}</span></div>`;
-    if (i < youAt) return `<div class="nd done"><span>${ic(i === 2 ? 'star' : 'check', 'fill')}</span></div>`;
-    return `<div class="nd todo"><span>+${pts(Math.round(toNext / (nodes - 1 - youAt)))}</span></div>`;
-  }).join('');
+  const have = avail(), goal = REWARDS.find((r) => r.pts > have);   // goal = the next reward the member is saving for
+  const title = (t, i) => `<h2 class="mo-title rise" style="--i:${i}">${t}</h2>`;
   const rewardCard = (r) => {
-    const it = byId[r.item], inCart = S.cart.find((l) => l.reward === r.pts), can = avail() >= r.pts;
-    return `<div class="rw ${inCart ? 'on' : ''} ${!can && !inCart ? 'dim' : ''}">
-      <div class="rw-pts"><b>${r.pts}</b><small>PTS</small></div>
-      <div class="rw-body"><div class="rw-im">${imgTag(it.img, it.filter)}</div>
-        <div><div class="h-xs">Free ${r.label.toLowerCase()}</div>
-        <div class="small">${inCart ? 'Added to your order' : can ? 'Ready to redeem' : `${pts(r.pts - avail())} pts to go`}</div>
-        ${inCart ? `<button class="mini on" onclick="A.redeem(${r.pts})">${ic('check')} Added · remove</button>` : `<button class="mini" ${can ? '' : 'disabled'} onclick="A.redeem(${r.pts}, this)">Redeem</button>`}</div></div>
+    const inCart = S.cart.some((l) => l.reward === r.pts), can = have >= r.pts;
+    return `<div class="mo-rw ${inCart ? 'on' : can ? '' : 'dim'}">
+      <div class="mo-im">${imgTag(byId[r.item].img, null, r.label)}</div>
+      <div class="mo-nm">${r.label}</div>
+      <button class="mo-pts" ${can || inCart ? '' : 'disabled'} aria-pressed="${inCart}" onclick="A.redeem(${r.pts}, this)">${inCart ? `${ic('check')} Added` : `${ic('stars', 'fill')} ${pts(r.pts)} pts`}</button>
     </div>`;
   };
-  const fresca = S.cart.some((l) => l.itemId === 'agua-fresca');
+  const voucher = (c) => { const cl = S.claimed.includes(c.id); return `<div class="mo-v ${cl ? 'on' : ''}">
+      <div class="mo-stub">${ic('confirmation_number')}<span>Coupon</span></div>
+      <div class="mo-vb">${ic('percent')}
+        <div class="mo-vt">${c.title}<br>${c.sub.toLowerCase()}</div>
+        <div class="mo-vm"><div><small>Code</small><b>${c.code}</b><small>Expires ${c.exp}</small></div>
+          <button class="${cl ? 'undo' : ''}" onclick="A.claim('${c.id}')">${cl ? 'Unclaim' : 'Claim now'}</button></div></div>
+    </div>`; };
+  const offered = (o) => {
+    const it = byId[o.item], inCart = S.cart.some((l) => l.offer === o.id), can = have >= o.pts;
+    return `<div class="mo-of ${inCart ? 'on' : ''}">
+      <div class="mo-im">${imgTag(it.img, it.filter, it.name)}</div>
+      <div class="mo-ob"><div class="mo-nm">${it.name}</div><p>${it.desc}</p>
+        <div class="mo-use">${ic('stars', 'fill')} ${pts(o.pts)} points will be used</div>
+        <div class="mo-pr"><s>${fmt(it.price)}</s><b>${fmt(o.price)}</b></div></div>
+      <button class="mo-add" ${can || inCart ? '' : 'disabled'} aria-pressed="${inCart}" onclick="A.takeOffer('${o.id}', this)">${inCart ? `${ic('check')} Added · remove` : can ? `${ic('add_shopping_cart')} Add to cart` : `${pts(o.pts - have)} points to go`}</button>
+    </div>`;
+  };
   return `
   <div class="offers">
-    <div class="member-card rise">
-      <div class="mc-bg">${pts(m.points)}</div>
-      <div class="mc-top"><span class="av big">${avatarIn(m)}</span><div><div class="mc-name">${m.name} Meier</div><div class="mc-lvl">${cur.name} · Level ${tI + 1}</div></div>
-        <div class="mc-flame">${ic('eco', 'fill')}</div></div>
-      <div class="mc-bot"><span class="mc-pts"><span data-count="${m.points}" data-suffix=" PT">${pts(m.points)} PT</span></span><img src="assets/wb-mark-cream.svg" alt=""></div>
+    <div class="mo-card rise">
+      <div class="mo-top"><span class="av big">${avatarIn(m)}</span><div><div class="mo-name">${m.name} Meier</div><div class="mo-lab">Loyalty member</div></div><b class="mo-bal">${pts(have)} pts</b></div>
+      <div class="mo-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${goal ? goal.pts : have}" aria-valuenow="${have}"><i style="width:${goal ? Math.round(have / goal.pts * 100) : 100}%"></i></div>
+      <div class="mo-next">${goal ? `<div><div class="mo-lab">Next reward</div><b>${goal.label}</b></div><b>${pts(goal.pts - have)} pts more</b>` : '<b>You can redeem every reward</b>'}</div>
     </div>
-    <div class="tier-path rise" style="--i:1">
-      <div class="tp-head"><span class="h-xs">${next ? `${pts(toNext)} points to ${next.name}` : 'Top tier reached'}</span><span class="pill-y">Next perk: free smoothie / month</span></div>
-      <div class="tp-nodes">${path}</div>
-    </div>
-    <div class="duo rise" style="--i:2">
-      <div class="streak"><span class="pill-r">Visit streak</span>
-        <div class="st-row"><b class="big-n">3</b><div><div class="h-xs">weeks in a row</div><div class="small">Week 5 = 2× points</div></div></div>
-        <div class="st-dots"><i class="on">${ic('check')}</i><i class="on">${ic('check')}</i><i class="on">${ic('check')}</i><i>4</i><i class="x2">2×</i></div></div>
-      <div class="challenge"><div class="ch-top"><span class="pill-w">Today's challenge</span><span class="burst-s">+100<small>pts</small></span></div>
-        <div class="h-sm" style="margin-top:18px">Try our Strawberry Agua Fresca</div>
-        <div class="ch-bar"><i style="width:${fresca ? 100 : 6}%"></i></div>
-        <div class="ch-cnt">${fresca ? '1 / 1' : '0 / 1'}</div></div>
-    </div>
-    <div class="sec-head rise" style="--i:3"><h2 class="h-sm">Rewards you can use</h2><span class="pill-y">${pts(avail())} pts available</span></div>
-    <div class="hscroll stagger">${REWARDS.map(rewardCard).join('')}</div>
-    <div class="sec-title rise" style="--i:5">Vouchers</div>
-    <div class="hscroll stagger">${COUPONS.map((c) => { const cl = S.claimed.includes(c.id); return `
-      <div class="voucher ${cl ? 'on' : ''}"><div class="v-side">${ic('confirmation_number')}<span>Coupon</span></div>
-        <div class="v-body"><div class="h-xs">${c.title} · ${c.sub.toLowerCase()}</div>
-          <div class="v-meta"><div><small>Code</small><b>${c.code}</b><small>Expires ${c.exp}</small></div>
-          <button class="mini ${cl ? 'ghost' : ''}" onclick="A.claim('${c.id}')">${cl ? 'Unclaim' : 'Claim now'}</button></div></div></div>`; }).join('')}</div>
+    ${title('Rewards', 1)}
+    <div class="mo-row stagger">${REWARDS.map(rewardCard).join('')}</div>
+    ${title('Vouchers', 3)}
+    <div class="mo-row stagger">${COUPONS.map(voucher).join('')}</div>
+    ${title('Offered items', 5)}
+    <div class="mo-grid stagger">${OFFERED_ITEMS.map(offered).join('')}</div>
   </div>`;
 }
 
@@ -353,15 +374,16 @@ screens.menu = () => {
   const isOffers = S.cat === 'offers';
   const cat = CATEGORIES.find((c) => c.id === S.cat);
   const items = isOffers ? [] : ITEMS.filter((i) => i.cat.includes(S.cat));
-  const qtyOf = (id) => S.cart.filter((l) => l.itemId === id && !l.reward).reduce((a, l) => a + l.qty, 0);
+  const qtyOf = (id) => S.cart.filter((l) => l.itemId === id && !l.reward && !l.offer).reduce((a, l) => a + l.qty, 0);
+  const ft = byId[FEATURED];
   const promo = S.cat === 'popular' ? `
-    <button class="promo rise" onclick="A.openItem('harvest-poke')">
-      ${imgTag('harvest-poke', null, 'Harvest Poké')}<i class="glow"></i>
+    <button class="promo rise" onclick="A.openItem('${FEATURED}')">
+      <img src="assets/oak/cup-hand.png" alt="An OAKBERRY bowl with fruit">
       <div class="t">
-        <span class="ltd">${ic('park')} Autumn menu · from 11 am</span>
-        <div class="ttl">Harvest<br><em>Poké</em></div>
-        <p class="d">Roasted Hokkaido pumpkin, pomegranate, edamame, miso-tahini.</p>
-        <div class="row"><span class="price">${fmt(24.9)}</span><span class="go">Try it ${ic('arrow_forward')}</span></div>
+        <span class="ltd">${ic('all_inclusive')} Unlimited toppings</span>
+        <div class="ttl">The <em>Oak</em></div>
+        <p class="d">650 ml of organic açaí, topped exactly how you like it.</p>
+        <div class="row"><span class="price">${fmt(ft.price)}</span><span class="go">Build it ${ic('arrow_forward')}</span></div>
       </div>
     </button>` : '';
   const railBtn = (c) => `<button class="${c.id === S.cat ? 'on' : ''} ${c.id === 'special' ? 'special' : ''}" onclick="A.cat('${c.id}')">
@@ -381,7 +403,7 @@ screens.menu = () => {
       ${promo}
       <div class="grid stagger">${items.map((it) => {
         const q = qtyOf(it.id);
-        const badgeCls = it.badge === 'Seasonal' ? 'ltd' : it.badge === 'Your way' || it.badge === 'Combo' ? 'yellow' : '';
+        const badgeCls = it.badge === 'New' ? 'ltd' : 'yellow';
         return `<button class="card" onclick="A.openItem('${it.id}')">
           <div class="im">${thumb(it)}</div>
           ${q ? `<span class="qtyb">${q}</span>` : ''}
@@ -411,7 +433,7 @@ const coffeeRow = (on, act) => `<button class="coffee-row ${on ? 'on' : ''}" onc
     <span class="oi">${ic('coffee', 'fill')}</span>
     <div style="flex:1"><div class="nm">Add a coffee</div><div class="small">Any coffee, matcha or chai from the bar</div></div>
     <span class="pr">+ ${fmt(MENU_COFFEE)}</span><span class="tick">${ic(on ? 'check' : 'add')}</span></button>`;
-function czSteps() { const it = byId[S.cz.itemId]; return [...(it.bases ? ['base'] : []), 'extras', ...(it.ing?.length ? ['remove'] : []), 'combo', 'review']; }   // combo = Wild Combo upsell, offered once every modifier is chosen
+function czSteps() { const it = byId[S.cz.itemId]; return [...(it.bases ? ['base'] : []), ...(extrasFor(it).length ? ['extras'] : []), ...(it.ing?.length ? ['remove'] : []), 'combo', 'review']; }   // combo = OAK Combo upsell, offered once every modifier is chosen
 function czMods() {
   const c = S.cz;
   const extras = Object.fromEntries(Object.entries(c.extras).filter(([, q]) => q > 0));
@@ -420,21 +442,23 @@ function czMods() {
 screens.custom = () => {
   const c = S.cz, it = byId[c.itemId], steps = czSteps(), st = steps[c.step];
   const price = unitPrice(it, czMods()) * c.qty;
-  const acai = it.type === 'acai', what = it.type === 'toast' ? 'toast' : 'bowl';
-  const titles = { base: [it.bases?.title, it.bases?.sub], extras: [acai ? 'Add toppings' : 'Add extras', 'Pile it on. Tap + to add, up to 3 of each.'],
-    remove: ['Anything to leave out?', 'Tap an ingredient to remove it.'], meal: ['Make it a Wild Combo?', `Add a drink and an energy-ball snack for ${fmt(MENU_PRICE)}.`],
-    side: ['Choose your sweet treat', 'Included in your combo.'], drink: ['Choose your drink', 'Included in your combo. Swiss kombucha for CHF 1 more.'], combo: ['Related suggestions with this item', ''],
+  const cap = MAX_TOPPINGS[it.type], what = it.type === 'smoothie' ? 'smoothie' : 'bowl';
+  const titles = { base: [it.bases?.title, it.bases?.sub], extras: ['Pick your toppings', cap ? `Up to ${cap} toppings are included.` : 'Unlimited toppings, all included. Only a few premium ones cost extra.'],
+    remove: ['Anything to leave out?', 'Tap an ingredient to remove it.'], meal: ['Make it an OAK Combo?', `Add a drink and an OAKBAR for ${fmt(MENU_PRICE)}.`],
+    side: ['Choose your OAKBAR', 'Included in your combo.'], drink: ['Choose your drink', 'Included in your combo.'], combo: ['Related suggestions with this item', ''],
     review: ['Looking good!', `Check your ${what} before adding it to your order.`] };
   let body = '';
   if (st === 'base') body = `<div class="remove-hero rise">${imgTag(it.img, it.filter, it.name)}</div><div class="opt-grid ${it.bases.opts.length === 3 ? 'three' : ''} stagger">${it.bases.opts.map((b) => `
       <button class="opt ${c.base === b.id ? 'on' : ''}" onclick="A.cz({base:'${b.id}'})"><span class="on-mark">${ic('check')}</span>
         <span class="oi">${ic(b.icon)}</span><span class="nm">${b.name}</span><span class="sb">${b.sub}</span><span class="pr">${b.price ? '+ ' + fmt(b.price) : 'Included'}</span></button>`).join('')}</div>`;
-  if (st === 'extras') body = `<div class="extra-list stagger">${extrasFor(it).map((e) => {
-      const q = c.extras[e.id] || 0;
+  if (st === 'extras') {
+    const list = extrasFor(it), n = Object.values(c.extras).reduce((x, q) => x + q, 0), full = cap && n >= cap;
+    const row = (e) => { const q = c.extras[e.id] || 0;
       return `<div class="extra-row ${q ? 'on' : ''}"><span class="oi">${ic(e.icon)}</span>
-        <div style="flex:1"><div class="nm">${e.name}</div><div class="small" style="color:var(--yellow)">+ ${fmt(e.price)}</div></div>
-        <div class="qty sm"><button onclick="A.extra('${e.id}',-1)" ${q ? '' : 'style="opacity:.3"'}>${ic('remove')}</button><b>${q}</b><button onclick="A.extra('${e.id}',1)">${ic('add')}</button></div></div>`;
-    }).join('')}</div>`;
+        <div style="flex:1"><div class="nm">${e.name}</div><div class="small">${e.price ? '+ ' + fmt(e.price) : 'Included'}</div></div>
+        <div class="qty sm"><button aria-label="Less ${e.name}" onclick="A.extra('${e.id}',-1)" ${q ? '' : 'style="opacity:.3"'}>${ic('remove')}</button><b>${q}</b><button aria-label="More ${e.name}" onclick="A.extra('${e.id}',1)" ${full ? 'style="opacity:.3"' : ''}>${ic('add')}</button></div></div>`; };
+    body = [...new Set(list.map((e) => e.group))].map((g) => `<section class="top-grp"><h2 class="cb-h">${g}</h2><div class="extra-list">${list.filter((e) => e.group === g).map(row).join('')}</div></section>`).join('');
+  }
   if (st === 'remove') body = `<div class="remove-hero rise">${imgTag(it.img, it.filter, it.name)}</div><div class="chips stagger">${(it.ing || []).map((g) => {
       const off = c.removed.includes(g);
       return `<button class="chip ${off ? 'off' : ''}" onclick="A.toggleIng('${g.replace(/'/g, "\\'")}')">${ic(off ? 'block' : 'check_circle', off ? '' : 'fill')}${g}</button>`;
@@ -444,9 +468,9 @@ screens.custom = () => {
         <span class="h-sm">Just the ${what}</span><span class="small">Perfect if you're not that hungry.</span>
         <div class="pics">${imgTag(it.img, it.filter)}</div></button>
       <button class="deal meal ${c.menu ? 'on' : ''}" onclick="A.cz({menu:true})">
-        <span class="eyebrow" style="color:#fff">Best value</span><span class="h-sm" style="color:#fff">Wild Combo</span>
-        <span class="body" style="color:#fff">+ drink + energy balls · <b>${fmt(MENU_PRICE)}</b></span>
-        <div class="pics">${imgTag(it.img, it.filter)}${imgTag('agua-fresca')}${imgTag('cacao-coco')}</div></button></div>`;
+        <span class="eyebrow" style="color:#fff">Best value</span><span class="h-sm" style="color:#fff">OAK Combo</span>
+        <span class="body" style="color:#fff">+ drink + OAKBAR · <b>${fmt(MENU_PRICE)}</b></span>
+        <div class="pics">${imgTag(it.img, it.filter)}${imgTag('oakombucha')}${imgTag('oakbar-coconut')}</div></button></div>`;
   const pick = (list, key) => `<div class="opt-grid three stagger">${list.map((o) => `
       <button class="opt ${c[key] === o.id ? 'on' : ''}" onclick="A.cz({${key}:'${o.id}'})"><span class="on-mark">${ic('check')}</span>
         ${o.img ? `<span class="oimg">${imgTag(o.img, o.filter)}</span>` : `<span class="oimg" style="display:grid;place-items:center"><span class="ms" style="font-size:96px;color:var(--yellow)">${o.icon}</span></span>`}
@@ -454,22 +478,22 @@ screens.custom = () => {
   if (st === 'side') body = pick(MENU_SIDES, 'side');
   if (st === 'drink') body = pick(MENU_DRINKS, 'drink') + coffeeRow(c.coffee, 'A.cz({coffee:!S.cz.coffee})');
   if (st === 'combo') {
-    /* Wild Combo upsell step */
+    /* OAK Combo upsell step */
     const comboPick = (list, key, title) => `<div class="cb-h">${title}</div><div class="cb-opts">${list.map((o) => `
         <button class="cb-opt ${c[key] === o.id ? 'on' : ''}" onclick="A.cz({${key}: S.cz.${key} === '${o.id}' ? null : '${o.id}'})">
-          <span class="cb-im">${imgTag(o.img, o.filter)}</span><span class="cb-nm">${o.name}</span>
+          <span class="cb-im">${thumb(o)}</span><span class="cb-nm">${o.name}</span>
           <span class="on-mark">${ic('check')}</span></button>`).join('')}</div>`;
-    const combo = `<section class="combo-plain rise">${comboPick(MENU_SIDES, 'side', 'Sweet treat')}${comboPick(MENU_DRINKS, 'drink', 'Drink')}</section>`;
+    const combo = `<section class="combo-plain rise">${comboPick(MENU_SIDES, 'side', 'OAKBAR')}${comboPick(MENU_DRINKS, 'drink', 'Drink')}</section>`;
     body = combo;
   }
   if (st === 'review') {
     const m = czMods();
     const row = (icon, k, v, step) => `<div class="r">${ic(icon)}<div><div class="k">${k}</div><div class="v">${v}</div></div>
       <button class="link ed" style="font-size:22px" onclick="A.czGo(${steps.indexOf(step)})">Edit</button></div>`;
-    const ex = Object.entries(m.extras).map(([id, q]) => `${q}× ${EXTRAS.find((e) => e.id === id).name}`).join(', ') || (acai ? 'No extra toppings' : 'No extras');
+    const ex = Object.entries(m.extras).map(([id, q]) => `${q}× ${EXTRAS.find((e) => e.id === id).name}`).join(', ') || 'No toppings yet';
     body = `<div class="remove-hero rise" style="height:440px">${imgTag(it.img, it.filter, it.name)}</div><div class="review-list stagger">
       ${it.bases ? row(it.bases.opts[0].icon, it.bases.title.replace(/^(Pick|Choose) your (.)/, (_, v, c) => c.toUpperCase()), baseOf(it, m.base).name, 'base') : ''}
-      ${row('add_circle', acai ? 'Toppings' : 'Extras', ex, 'extras')}
+      ${steps.includes('extras') ? row('add_circle', 'Toppings', ex, 'extras') : ''}
       ${it.ing?.length ? row('do_not_disturb_on', 'Removed', m.removed.length ? m.removed.join(', ') : 'Nothing, the full recipe', 'remove') : ''}
       ${row('local_drink', 'Related items', m.menu ? suggestionText(m.menu) : 'None added', 'combo')}
     </div>
@@ -519,7 +543,7 @@ screens.scan = () => {
     <span class="pill-g">${ic('shopping_cart', 'fill')} ${cartCount()} ${cartCount() === 1 ? 'item' : 'items'} in cart</span>
   </div>
   <div class="content" style="padding-top:8px">
-    ${n ? list : `<div class="empty rise">${ic('barcode_reader')}<p class="lead">No new item scanned</p><p class="small">Bottled drinks and packaged items have a barcode.</p></div>`}
+    ${n ? list : `<div class="empty rise">${ic('barcode_reader')}<p class="lead">No new item scanned</p><p class="small">OAKBARs and packaged drinks have a barcode.</p></div>`}
   </div>
   <div class="footer-bar">
     <button class="btn btn-ghost" style="flex:1" onclick="A.closeScan()">Close</button>
@@ -535,16 +559,16 @@ screens.cart = () => {
     return `<div class="line ${l.reward ? 'reward' : ''}" data-key="line-${l.uid}">
       <div class="th">${thumb(it)}</div>
       <div class="mid"><div class="nm">${it.name}</div>
-        <div class="mods">${l.reward ? `<span class="yellow">${ic('stars', 'fill')} Wild Club reward · ${pts(l.reward)} points</span>` : modsText(it, l.mods) || it.desc}</div>
-        <div class="l-acts">${!l.reward && isCustom(it) ? `<button onclick="A.editLine(${l.uid})">${ic('edit')} Edit</button>` : ''}<button onclick="A.removeLine(${l.uid})">${ic('delete')} Remove</button></div></div>
-      <div class="rt"><span class="price">${l.reward ? 'Free' : fmt(l.unit * l.qty)}</span>
-        ${l.reward ? '' : `<div class="qty sm"><button aria-label="Less" onclick="A.qty(${l.uid},-1)">${ic('remove')}</button><b>${l.qty}</b><button aria-label="More" onclick="A.qty(${l.uid},1)">${ic('add')}</button></div>`}</div>
+        <div class="mods">${l.reward ? `<span class="yellow">${ic('stars', 'fill')} OAK Club reward · ${pts(l.reward)} points</span>` : l.offer ? `<span class="yellow">${ic('stars', 'fill')} OAK Club offer · ${pts(offerOf(l).pts)} points</span>` : modsText(it, l.mods) || it.desc}</div>
+        <div class="l-acts">${!l.reward && !l.offer && isCustom(it) ? `<button onclick="A.editLine(${l.uid})">${ic('edit')} Edit</button>` : ''}<button onclick="A.removeLine(${l.uid})">${ic('delete')} Remove</button></div></div>
+      <div class="rt"><span class="price">${l.reward ? 'Free' : `${l.offer ? `<s>${fmt(it.price)}</s> ` : ''}${fmt(l.unit * l.qty)}`}</span>
+        ${l.reward || l.offer ? '' : `<div class="qty sm"><button aria-label="Less" onclick="A.qty(${l.uid},-1)">${ic('remove')}</button><b>${l.qty}</b><button aria-label="More" onclick="A.qty(${l.uid},1)">${ic('add')}</button></div>`}</div>
     </div>`;
   }).join('');
   const base = discounted();
   const tipOpts = [2, 5, 10].map((p) => `<button class="seg ${S.tip?.pct === p ? 'on' : ''}" onclick="A.setTip({pct:${p}})"><b>${p}%</b><small>${fmt(Math.round(base * p) / 100)}</small></button>`).join('')
     + `<button class="seg ${S.tip?.chf != null ? 'on' : ''}" onclick="A.modal({type:'tip',code:''})"><b>${ic('edit')}</b><small>${S.tip?.chf != null ? fmt(S.tip.chf) : 'Custom'}</small></button>`;
-  const likes = ['agua-fresca', 'cacao-coco', 'matcha-latte', 'berry-wild', 'avo-toast'].filter((id) => !S.cart.some((l) => l.itemId === id)).slice(0, 4);
+  const likes = LIKES.filter((id) => !S.cart.some((l) => l.itemId === id)).slice(0, 4);
   const coupon = COUPONS.find((c) => c.id === S.coupon), promo = PROMO_CODES[S.promo], loy = LOYALTY_DISCOUNTS.find((x) => x.id === S.loyalty);
   const vat = base - base / 1.081;
   return `
@@ -580,10 +604,17 @@ screens.cart = () => {
       <div class="rows">
         <button class="row-btn" onclick="A.modal({type:'coupons', pick: S.coupon})"><span class="ri">${ic('confirmation_number')}</span><span class="rl">Discount coupons</span>
           <span class="rv ${coupon ? 'on' : ''}">${coupon ? coupon.title : 'Choose'}</span>${ic('chevron_right')}</button>
-        <button class="row-btn" onclick="A.modal({type:'promo',code:S.promo||''})"><span class="ri">${ic('sell')}</span><span class="rl">Voucher or promo code</span>
-          <span class="rv ${promo ? 'on' : ''}">${promo ? S.promo : 'Add'}</span>${ic('chevron_right')}</button>
       </div>
-      ${S.member ? `<div class="sub-h"><span>Wild Points</span><small>${pts(avail())} available · pick one</small></div>
+      <div class="gv">
+        <div class="gv-h">${ic('redeem')} Voucher / Gift card</div>
+        <p class="small">Enter your voucher or gift card number. You can use one of each.</p>
+        <div class="gv-row"><button class="gv-in" ${S.cart.length ? '' : 'disabled'} onclick="A.modal({type:'promo',code:''})">Enter voucher or gift card number</button>
+          <button class="btn btn-primary" ${S.cart.length ? '' : 'disabled'} onclick="A.modal({type:'promo',code:''})">${ic('add')} Avail now</button></div>
+        ${promo || S.gift ? `<div class="gv-chips">
+          ${promo ? `<div class="gv-chip">${ic('sell', 'fill')}<span>${promo.label} voucher applied</span><button aria-label="Remove voucher ${S.promo}" onclick="A.removePromo()">${ic('close')}</button></div>` : ''}
+          ${S.gift ? `<div class="gv-chip">${ic('credit_card', 'fill')}<span>Gift card ${giftTail(S.gift.no)} · ${fmt(giftUsed())}</span><button aria-label="Remove gift card" onclick="A.removeGift()">${ic('close')}</button></div>` : ''}</div>` : ''}
+      </div>
+      ${S.member ? `<div class="sub-h"><span>OAK Points</span><small>${pts(avail())} available · pick one</small></div>
         <div class="segs six">${LOYALTY_DISCOUNTS.map((d) => { const on = S.loyalty === d.id; const can = on || avail() >= d.cost; return `
           <button class="seg ${on ? 'on' : ''}" ${can ? '' : 'disabled'} onclick="A.setLoyalty('${d.id}')"><b>${d.label}</b><small>${d.icon ? ic(d.icon) + ' ' : ''}${d.sub}</small><em>${d.cost} pts</em></button>`; }).join('')}</div>`
       : `<div class="guest-loy"><div class="small">Sign in to earn <b class="yellow">${pts(earnPoints())} points</b> and unlock member discounts.</div>
@@ -594,15 +625,17 @@ screens.cart = () => {
       <div class="r"><span>Sub total</span><span>${fmt(itemsTotal() + rewardValue())}</span></div>
       ${rewardValue() ? `<div class="r g"><span>Free rewards</span><span>− ${fmt(rewardValue())}</span></div>` : ''}
       ${coupon ? `<div class="r g"><span>Coupon <i class="bdg">${coupon.title}</i></span><span>${couponDisc() ? '− ' + fmt(couponDisc()) : 'Add a bowl'}</span></div>` : ''}
-      ${promo ? `<div class="r g"><span>Promo discount <i class="bdg">${S.promo}</i></span><span>− ${fmt(promoDisc())}</span></div>` : ''}
+      ${promo ? `<div class="r g"><span>Voucher <i class="bdg">${S.promo}</i></span><span>− ${fmt(promoDisc())}</span></div>` : ''}
       ${loy ? `<div class="r g"><span>Loyalty redemption <i class="bdg">${loy.label} · ${loy.cost} pts</i></span><span>− ${fmt(loyaltyDisc())}</span></div>` : ''}
       ${tipAmount() ? `<div class="r"><span>Tip</span><span>${fmt(tipAmount())}</span></div>` : ''}
       <div class="r t"><span>Total</span><span>${fmt(total())}</span></div>
+      ${S.gift ? `<div class="r g"><span>Gift card <i class="bdg">${giftTail(S.gift.no)}</i></span><span>− ${fmt(giftUsed())}</span></div>
+      <div class="r t"><span>Left to pay</span><span>${fmt(due())}</span></div>` : ''}
       <div class="r vat"><span>incl. 8.1% VAT</span><span>${fmt(vat)}</span></div>
       ${S.member ? `<div class="earn-pill">${ic('stars', 'fill')} +${pts(earnPoints())} points with this order</div>` : ''}</section>` : ''}
   </div>
   <div class="footer-bar">
-    <button class="btn btn-primary btn-block" ${S.cart.length ? '' : 'disabled'} onclick="A.checkout()">Proceed to payment · ${fmt(total())} ${ic('arrow_forward')}</button>
+    <button class="btn btn-primary btn-block" ${S.cart.length ? '' : 'disabled'} onclick="A.checkout()">${S.gift && !due() ? 'Pay with gift card' : `Proceed to payment · ${fmt(due())}`} ${ic('arrow_forward')}</button>
   </div>
 </section>`;
 };
@@ -615,7 +648,7 @@ function qrSvg(seed = 7, n = 29, logo = false) {
   const mid = (x, y) => logo && Math.abs(x - n / 2 + .5) < 4.5 && Math.abs(y - n / 2 + .5) < 4.5;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { if (finder(x, y) || mid(x, y)) continue; if (rnd() > 0.52) r += `<rect x="${x}" y="${y}" width="1.02" height="1.02"/>`; }
   const f = (x, y) => `<rect x="${x}" y="${y}" width="7" height="7" rx="1.4"/><rect x="${x + 1}" y="${y + 1}" width="5" height="5" rx="1" fill="#fff"/><rect x="${x + 2}" y="${y + 2}" width="3" height="3" rx=".6"/>`;
-  const lg = logo ? `<rect x="${n / 2 - 4}" y="${n / 2 - 4}" width="8" height="8" rx="1.6" fill="#fff"/><image href="assets/wb-mark.svg" x="${n / 2 - 3.5}" y="${n / 2 - 3.5}" width="7" height="7"/>` : '';
+  const lg = logo ? `<rect x="${n / 2 - 4}" y="${n / 2 - 4}" width="8" height="8" rx="1.6" fill="#fff"/><image href="assets/oak/mark.svg" x="${n / 2 - 3.5}" y="${n / 2 - 3.5}" width="7" height="7"/>` : '';
   return `<svg viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges" fill="#111">${f(0, 0)}${f(n - 7, 0)}${f(0, n - 7)}${r}${lg}</svg>`;
 }
 let payTimer;
@@ -625,7 +658,8 @@ screens.pay = () => {
   if (p.phase === 'select') inner = `
     <h2 class="h-sm">Please select your payment type</h2>
     <span class="reset-pill">${ic('timer')} Reset in <b id="paycd">${p.left}</b> sec</span>
-    <div class="amt-s">${fmt(total())}</div>
+    <div class="amt-s">${fmt(due())}</div>
+    ${S.gift ? `<p class="small">${fmt(giftUsed())} of ${fmt(total())} is paid with your gift card</p>` : ''}
     <button class="qr-pay" onclick="A.payTwint()" aria-label="Simulate TWINT payment">${qrSvg(42, 29, true)}</button>
     <p class="body" style="margin-top:22px">Scan the QR code to pay from your mobile device</p>
     <div class="or"><span>or</span></div>
@@ -635,17 +669,17 @@ screens.pay = () => {
     <button class="btn btn-red btn-block" style="margin-top:40px" onclick="A.cancelPay()">Cancel process</button>`;
   if (p.phase === 'card') inner = `
     <h2 class="h-md">Use your card<br>for the payment</h2>
-    <div class="amt-s" style="margin-top:24px">${fmt(total())}</div>
+    <div class="amt-s" style="margin-top:24px">${fmt(due())}</div>
     <button class="card-anim" onclick="A.paid()" aria-label="Simulate card payment"><span class="ring"></span><span class="ring d"></span>
       <span class="cc"><i></i>${ic('contactless')}</span></button>
     <p class="small">Tap, insert or swipe on the terminal below</p>
     <div class="down-arrow">${ic('keyboard_double_arrow_down')}</div>
     <button class="btn btn-red btn-block" onclick="A.cancelPay()">Cancel process</button>`;
   if (p.phase === 'processing') inner = `
-    <h2 class="h-md">Processing<br>payment…</h2><div class="spinner"></div><p class="lead" style="margin-top:56px">Please don't remove your card.</p>`;
+    <h2 class="h-md">Processing<br>payment…</h2><div class="spinner"></div><p class="lead" style="margin-top:56px">${p.method === 'gift' ? 'We are charging your gift card.' : "Please don't remove your card."}</p>`;
   if (p.phase === 'success') inner = `
     <h2 class="h-md">Your transaction<br>is successful</h2><div style="margin-top:70px">${tick(260)}</div>
-    <p class="lead" style="margin-top:40px">${fmt(total())} paid ${p.method === 'twint' ? 'with TWINT' : 'by card'}</p>`;
+    <p class="lead" style="margin-top:40px">${[giftUsed() ? `${fmt(giftUsed())} paid with your gift card` : '', p.method === 'gift' ? '' : `${fmt(due())} paid ${p.method === 'twint' ? 'with TWINT' : 'by card'}`].filter(Boolean).join('<br>')}</p>`;
   return `<section class="screen pay-screen"><div class="pay-modal ${p.phase}">${inner}</div></section>`;
 };
 
@@ -667,7 +701,7 @@ screens.done = () => {
 
   <div class="dn-track rise" style="--i:3">${steps.map(([t, st]) => `<div class="tk ${st}"><i></i><span>${t}</span></div>`).join('')}</div>
 
-  ${S.member ? `<div class="dn-points rise" style="--i:4">${ic('stars', 'fill')}<span><b>+<span data-count="${earnPoints()}">${pts(earnPoints())}</span> Wild Points</b> · new balance ${pts(S.member.points)}</span></div>` : ''}
+  ${S.member ? `<div class="dn-points rise" style="--i:4">${ic('stars', 'fill')}<span><b>+<span data-count="${earnPoints()}">${pts(earnPoints())}</span> OAK Points</b> · new balance ${pts(S.member.points)}</span></div>` : ''}
 
   <div class="dn-receipt rise" style="--i:5">
     <div class="lbl">Receipt</div>
@@ -689,21 +723,23 @@ function receiptPaper() {
   const d = new Date();
   const disc = itemsTotal() + rewardValue() - discounted();
   return `<div class="paper">
-    <img src="assets/wb-logo.svg" alt="" style="width:260px;margin:6px auto 16px">
-    <div class="pc">WILD BOWLS · Bleicherweg 50<br>8002 Zürich<br>${d.toLocaleDateString('de-CH')} ${d.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })} · Kiosk 02 · Order #${S.orderNo}</div>
+    <img src="assets/oak/logo.svg" alt="" style="width:260px;margin:6px auto 16px">
+    <div class="pc">OAKBERRY · St. Annagasse 18<br>8001 Zürich · +41 79 908 04 44<br>${d.toLocaleDateString('de-CH')} ${d.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })} · Kiosk 02 · Order #${S.orderNo}</div>
     <div class="dash"></div><div class="rr hd"><span>Qty</span><span>Item</span><span>CHF</span></div>${rows}<div class="dash"></div>
     <div class="rr"><span></span><span>Sub total</span><span>${(itemsTotal() + rewardValue()).toFixed(2)}</span></div>
     ${disc > 0.001 ? `<div class="rr"><span></span><span>Discounts</span><span>-${disc.toFixed(2)}</span></div>` : ''}
     <div class="rr"><span></span><span>Tip</span><span>${tipAmount().toFixed(2)}</span></div>
     <div class="rr b"><span></span><span>Total</span><span>${total().toFixed(2)}</span></div>
     <div class="rr"><span></span><span>incl. MWST 8.1%</span><span>${(discounted() - discounted() / 1.081).toFixed(2)}</span></div>
-    <div class="rr"><span></span><span>${S.pay?.method === 'twint' ? 'TWINT' : 'Card'}</span><span>${total().toFixed(2)}</span></div>
-    <div class="dash"></div><div class="pc">Thank you for your visit · Let's bowl!</div>
+    ${S.gift ? `<div class="rr"><span></span><span>Gift card ${giftTail(S.gift.no)}</span><span>${giftUsed().toFixed(2)}</span></div>` : ''}
+    ${S.gift && !due() ? '' : `<div class="rr"><span></span><span>${S.pay?.method === 'twint' ? 'TWINT' : 'Card'}</span><span>${due().toFixed(2)}</span></div>`}
+    ${S.gift ? `<div class="rr"><span></span><span>Gift card balance left</span><span>${(GIFT_CARDS[S.gift.no].balance - (S.gift.paid == null ? giftUsed() : 0)).toFixed(2)}</span></div>` : ''}
+    <div class="dash"></div><div class="pc">Thank you for your visit · #RespectTheOAK</div>
     <div class="pq">${qrSvg(5, 25)}</div><div class="pc">Scan to track your order</div></div>`;
 }
 screens.printing = () => `
 <section class="screen printing"><div class="inner">
-  <img src="assets/wb-mark.svg" alt="" style="width:150px;height:150px">
+  <img src="assets/oak/mark.svg" alt="" style="width:150px;height:150px">
   <h1 class="h-md" style="margin-top:44px">Your receipt is printing</h1><p class="lead">Please wait…</p>
   <div class="slot"><div class="paper-wrap">${receiptPaper()}</div></div>
   <div class="collect"><span class="h-xs">Collect receipt from here</span>${ic('south')}</div>
@@ -717,14 +753,14 @@ modals.item = () => {
   return `<div class="overlay bottom" onclick="if(event.target===this)A.closeModal()"><div class="sheet">
     <div class="grab"></div>
     <button class="icon-btn close" aria-label="Close" onclick="A.closeModal()">${ic('close')}</button>
-    <div class="item-hero">${thumb(it)}${it.badge ? `<span class="badge ${it.badge === 'Seasonal' ? 'ltd' : ''}" style="top:28px;left:28px;right:auto;font-size:22px">${it.badge}</span>` : ''}</div>
+    <div class="item-hero">${thumb(it)}${it.badge ? `<span class="badge ${it.badge === 'New' ? 'ltd' : 'yellow'}" style="top:28px;left:28px;right:auto;font-size:22px">${it.badge}</span>` : ''}</div>
     <div class="item-title"><h2 class="h-md">${it.name}</h2><span class="price" style="font-size:52px;color:var(--yellow)">${fmt(it.price * (custom ? 1 : q))}</span></div>
     <p class="lead" style="margin-top:16px;font-size:30px">${it.desc}</p>
     ${it.tags ? `<div class="item-tags">${it.tags.map(tagHtml).join('')}</div>` : ''}
     ${custom ? `
       <div class="actions">
-        <button class="btn btn-outline" onclick="A.addAsIs('${it.id}', this)">Add as is</button>
-        <button class="btn btn-primary" onclick="A.customise('${it.id}')">${ic('tune')} Customise</button>
+        <button class="btn btn-outline" onclick="A.addAsIs('${it.id}', this)">${extrasFor(it).length ? 'Without toppings' : 'Add as is'}</button>
+        <button class="btn btn-primary" onclick="A.customise('${it.id}')">${ic('tune')} ${extrasFor(it).length ? 'Pick toppings' : 'Customise'}</button>
       </div>` : `
       <div class="actions" style="grid-template-columns:auto 1fr;align-items:center">
         <div class="qty"><button onclick="A.modal({...S.modal,qty:Math.max(1,${q}-1)})">${ic('remove')}</button><b>${q}</b><button onclick="A.modal({...S.modal,qty:${q}+1})">${ic('add')}</button></div>
@@ -769,7 +805,7 @@ const keypad = (act, okLabel = 'Confirm') => `<div class="keypad">${[1, 2, 3, 4,
 modals.signin = () => {
   const m = S.modal, code = m.code || '';
   const qr = `
-    <p class="body muted" style="text-align:center;margin-top:36px">Open the Wild Bowls app, tap <b style="color:var(--cream)">Wild Code</b> and hold the QR code under the scanner.</p>
+    <p class="body muted" style="text-align:center;margin-top:36px">Open the OAKBERRY app, tap <b style="color:var(--cream)">OAK Code</b> and hold the QR code under the scanner.</p>
     <button class="scan-video" onclick="A.signedIn()" aria-label="Simulate QR scan">
       <div class="qr-dummy">${qrSvg(31, 25, true)}</div>
       <video src="assets/video/qr-scan.mp4" autoplay muted loop playsinline></video></button>
@@ -781,7 +817,7 @@ modals.signin = () => {
     <button class="btn btn-primary btn-block" style="margin-top:28px" ${code.length === 4 ? '' : 'disabled'} onclick="A.key('ok')">Confirm</button>`;
   return `<div class="overlay center" onclick="if(event.target===this)A.closeModal()"><div class="modal">
     <button class="icon-btn close" aria-label="Close" onclick="A.closeModal()">${ic('close')}</button>
-    <div class="club-mark" style="justify-content:center;margin-bottom:36px"><img class="club-logo" src="assets/wb-logo.svg" alt="Wild Bowls" style="height:48px"></div>
+    <div class="club-mark" style="justify-content:center;margin-bottom:36px"><img class="club-logo" src="assets/oak/logo.svg" alt="OAKBERRY" style="height:48px"></div>
     <div class="tabs is-${m.tab}"><i class="tab-ind"></i><button class="${m.tab === 'qr' ? 'on' : ''}" onclick="A.modal({type:'signin',tab:'qr'})">${ic('qr_code_scanner')} QR code</button>
       <button class="${m.tab === 'code' ? 'on' : ''}" onclick="A.modal({type:'signin',tab:'code',code:''})">${ic('dialpad')} Short code</button></div>
     <div class="tab-body">${m.tab === 'qr' ? qr : kp}</div>
@@ -795,7 +831,7 @@ modals.welcome = () => {
   return `<div class="overlay center"><div class="modal welcome">
     <div class="badge-ring">${ic('stars', 'fill')}</div>
     <h2 class="h-lg" style="margin-top:44px">Welcome back,<br><span class="yellow">${m.name}!</span></h2>
-    <div class="points-big" data-count="${m.points}">${pts(m.points)}</div><div class="eyebrow" style="margin-top:10px">Wild Points</div>
+    <div class="points-big" data-count="${m.points}">${pts(m.points)}</div><div class="eyebrow" style="margin-top:10px">OAK Points</div>
     <p class="lead" style="margin-top:32px">You've unlocked <b style="color:var(--cream)">${unlocked} rewards</b>. Find them in <b style="color:var(--cream)">My Offers</b>.</p>
     <button class="btn btn-primary btn-block" style="margin-top:48px" onclick="A.afterLoyalty()">${S.returnTo === 'cart' ? 'Back to my order' : 'Start ordering'} ${ic('arrow_forward')}</button>
   </div></div>`;
@@ -804,8 +840,8 @@ modals.welcome = () => {
 modals.join = () => `<div class="overlay center" onclick="if(event.target===this)A.closeModal()"><div class="modal" style="text-align:center">
   <button class="icon-btn close" aria-label="Close" onclick="A.closeModal()">${ic('close')}</button>
   <p class="eyebrow">New here?</p>
-  <h2 class="h-md" style="margin-top:20px">Join the Wild Club</h2>
-  <p class="lead" style="margin-top:20px">Scan to get the app. Earn ${POINTS_PER_CHF} points per franc and get free energy balls on your first app order.</p>
+  <h2 class="h-md" style="margin-top:20px">Join the OAK Club</h2>
+  <p class="lead" style="margin-top:20px">Scan to get the app. Earn ${POINTS_PER_CHF} points per franc and get a free OAKBAR on your first app order.</p>
   <div class="qr" style="margin:44px auto 0;width:380px;height:380px">${qrSvg(11, 29, true)}</div>
   <button class="btn btn-ghost btn-block" style="margin-top:44px" onclick="A.afterLoyalty()">Continue without signing in</button>
 </div></div>`;
@@ -828,7 +864,7 @@ modals.allergen = () => `<div class="overlay center" onclick="if(event.target===
   <button class="icon-btn close" aria-label="Close" onclick="A.closeModal()">${ic('close')}</button>
   <span class="ms" style="font-size:110px;color:var(--yellow)">menu_book</span>
   <h2 class="h-md" style="margin-top:20px">Allergen guide</h2>
-  <p class="lead" style="margin-top:16px">Scan for ingredients and allergens, or ask our team. Most of our menu is plant-based, and our Peanut Crumble granola is gluten-free.</p>
+  <p class="lead" style="margin-top:16px">Scan for ingredients and allergens, or ask our team. Our açaí is vegan. Some toppings, shakes and bars contain peanuts, nuts, milk, soy or gluten.</p>
   <div class="qr" style="margin:40px auto 0;width:340px;height:340px">${qrSvg(23)}</div>
 </div></div>`;
 
@@ -875,15 +911,30 @@ modals.promo = () => {
   return `<div class="overlay promo-ov" onclick="if(event.target===this)A.closeModal()">
     <div class="modal promo-modal">
       <button class="icon-btn close" aria-label="Close" onclick="A.closeModal()">${ic('close')}</button>
-      <h2 class="h-md" style="text-align:center">Insert promo code</h2>
-      <div class="promo-input ${m.err ? 'err' : ''}">${code || '<span class="ph-t">Enter promo code</span>'}<i class="caret"></i></div>
-      ${m.err ? `<p class="err-t">${ic('error')} That code isn't valid. Check it and try again.</p>` : ''}
-      <button class="btn btn-red btn-block" style="margin-top:28px" ${code ? '' : 'disabled'} onclick="A.verifyPromo()">Verify promo</button>
-      ${S.promo ? `<button class="link" style="display:block;margin:22px auto 0" onclick="A.removePromo()">Remove ${S.promo}</button>` : ''}
+      <h2 class="h-md" style="text-align:center">Voucher / Gift card</h2>
+      <div class="promo-input ${m.err ? 'err' : ''} ${code.length > 12 ? 'long' : ''}">${/^\d{5,}$/.test(code) ? code.replace(/(.{4})(?=.)/g, '$1 ') : code || '<span class="ph-t">Enter voucher or gift card number</span>'}<i class="caret"></i></div>
+      ${m.err ? `<p class="err-t">${ic('error')} ${m.err === 'empty' ? 'This gift card has no balance left.' : "We don't know this number. Check it and try again."}</p>` : ''}
+      <button class="btn btn-red btn-block" style="margin-top:28px" ${code ? '' : 'disabled'} onclick="A.verifyPromo()">Avail now</button>
     </div>
     <div class="kb">${KB.map((row, ri) => `<div class="kr">${[...row].map((k) => `<button onclick="A.promoKey('${k}')">${k}</button>`).join('')}${ri === 3 ? `<button class="wide" onclick="A.promoKey('del')">${ic('backspace')}</button>` : ''}</div>`).join('')}
       <div class="kr"><button class="wide" onclick="A.promoKey('-')">–</button><button class="space" onclick="A.promoKey(' ')">space</button><button class="wide dark" onclick="A.verifyPromo()">${ic('keyboard_return')}</button></div></div>
   </div>`;
+};
+
+/* Gift card: shows the balance and asks before it is used */
+modals.giftcard = () => {
+  const no = GIFT_CARDS[S.modal.code] ? S.modal.code : Object.keys(GIFT_CARDS)[0], card = GIFT_CARDS[no];
+  const bill = cents(total()), use = Math.min(card.balance, bill), rest = cents(bill - use);
+  return `<div class="overlay center" onclick="if(event.target===this)A.closeModal()"><div class="modal gc-modal">
+    <h2 class="h-md">Gift card</h2>
+    <div class="gc-tray"><div class="gc">
+      <div class="gc-l">Available balance</div><div class="gc-b">${fmt(card.balance)}</div>
+      <div class="gc-f"><span><i>••••</i> <i>••••</i> <i>••••</i> ${no.slice(-4)}</span><img src="assets/oak/logo.svg" alt="OAKBERRY"></div></div></div>
+    <p class="gc-q">Pay the bill amount of <span>${fmt(bill)}</span> with this gift card?</p>
+    <p class="lead">After deduction, the new gift card balance will be <span>${fmt(cents(card.balance - use))}</span>.</p>
+    ${rest ? `<p class="lead gc-rest">You pay the remaining <span>${fmt(rest)}</span> at checkout.</p>` : ''}
+    <div class="actions"><button class="btn btn-ghost" onclick="A.closeModal()">Close</button><button class="btn btn-primary" onclick="A.useGift('${no}')">Yes, pay (${fmt(use)})</button></div>
+  </div></div>`;
 };
 
 modals.coupons = () => {
@@ -901,14 +952,12 @@ modals.coupons = () => {
 };
 
 /* Checkout upsell: full bottom sheet of the most popular items, opened from the cart bar's Checkout */
-const POPULAR = ['harvest-poke', 'original-bowl', 'berry-wild', 'avo-toast', 'snickers-protein', 'matcha-latte', 'agua-fresca', 'cacao-coco'];
-const POP_TINTS = ['#E2E8DF', '#EFE3EA', '#F3EBDC', '#E3E8EE'];   // sage, açaí blush, oat, mist
 modals.popular = () => {
-  const inCart = (id) => S.cart.filter((l) => l.itemId === id && !l.reward).reduce((a, l) => a + l.qty, 0);
-  const cards = POPULAR.map((id, i) => {
+  const inCart = (id) => S.cart.filter((l) => l.itemId === id && !l.reward && !l.offer).reduce((a, l) => a + l.qty, 0);
+  const cards = POPULAR.map((id) => {
     const it = byId[id], n = inCart(id);
     return `<div class="pp">
-      <div class="pp-im" style="--t:${POP_TINTS[i % POP_TINTS.length]}">${imgTag(it.img, it.filter, it.name)}</div>
+      <div class="pp-im">${imgTag(it.img, it.filter, it.name)}</div>
       <div class="pp-nm">${it.name}</div>
       <div class="pp-pr">${fmt(it.price)}</div>
       ${n ? `<div class="pp-qty"><button aria-label="Remove one ${it.name}" onclick="A.popDec('${id}')">${ic(n > 1 ? 'remove' : 'delete')}</button>
@@ -954,8 +1003,8 @@ modals.ereceipt = () => `<div class="overlay center" onclick="if(event.target===
   <p class="small" style="text-align:center;margin-top:10px">Scan with your phone camera to download it and follow your order live.</p>
   <div class="er">
     <div class="qr" style="width:330px;height:330px;margin:0">${qrSvg(9, 25, true)}</div>
-    <div class="phone-mock"><div class="pm-notch"></div><div class="pm-url">${ic('lock')} order.wild-bowls.com/${S.orderNo}</div>
-      <img src="assets/wb-logo.svg" alt="" style="width:170px;margin:26px auto 4px">
+    <div class="phone-mock"><div class="pm-notch"></div><div class="pm-url">${ic('lock')} oakberry.com/order/${S.orderNo}</div>
+      <img src="assets/oak/logo.svg" alt="" style="width:170px;margin:26px auto 4px">
       <div class="pm-t">Thank you!</div><div class="pm-s">for placing the order</div>
       <div class="pm-card"><small>Your order no.</small><b>${S.orderNo}</b><div class="pm-st">${ic('schedule')} Ready in ~ 8–12 min</div></div>
       <div class="pm-btn">${ic('download')} Download receipt</div></div>
@@ -968,7 +1017,7 @@ modals.ereceipt = () => `<div class="overlay center" onclick="if(event.target===
    what actually changed: no image reloads, no replayed entrance animations, and CSS
    transitions (selection borders, counters) animate between states. */
 const KEEP_CLASSES = [];
-const transient = (n) => n.nodeType === 1 && (n.classList.contains('ripple') || n.classList.contains('ripple-box'));
+const transient = (n) => n.nodeType === 1 && (n.classList.contains('ripple') || n.classList.contains('ripple-box') || n.classList.contains('fx'));
 const keyOf = (n) => (n.nodeType === 1 ? n.getAttribute('data-key') : null);
 function morphChildren(from, to) {
   const news = [...to.childNodes];
@@ -1002,9 +1051,10 @@ function morphEl(a, b) {
 }
 
 function render(nav = false) {
+  $stage.querySelectorAll('.ghost, .sweep').forEach((g) => g.remove());
   const keep = {};
   const sameScreen = !nav && prev.screen === S.screen;
-  if (sameScreen) $stage.querySelectorAll('.catalog, .content, .hscroll, .pp-scroll').forEach((el, i) => (keep[i] = [el.scrollTop, el.scrollLeft]));
+  if (sameScreen) $stage.querySelectorAll('.catalog, .content, .mo-row, .pp-scroll').forEach((el, i) => (keep[i] = [el.scrollTop, el.scrollLeft]));
   const sameModal = sameScreen && S.modal && prev.modal === S.modal.type;
   let html = screens[S.screen]();
   if (S.modal) html += modals[S.modal.type]();
@@ -1013,13 +1063,17 @@ function render(nav = false) {
   const tpl = document.createElement('template'); tpl.innerHTML = html;
   const hadModal = !!$stage.querySelector('.overlay');
   if (hadModal && !sameModal) $stage.querySelector('.overlay').remove();   // a different modal enters fresh
+  const dissolve = sameScreen ? null : freezeView(prev.screen !== S.screen && !calm() && !$stage.classList.contains('contrast'));
+  const hadBar = !!$stage.querySelector('.cartbar');
   if (sameScreen) morphChildren($stage, tpl.content); else { $stage.innerHTML = ''; $stage.appendChild(tpl.content); }
   if (oldToast) $stage.appendChild(oldToast);
   flyers.forEach((f) => $stage.appendChild(f));
   const scr = $stage.querySelector('.screen');
   if (!sameScreen) { stagger(scr); countUp(scr); }
   if (S.modal && !(sameModal && hadModal)) { const ov = $stage.querySelector('.overlay'); stagger(ov); countUp(ov); }
-  if (sameScreen) $stage.querySelectorAll('.catalog, .content, .hscroll, .pp-scroll').forEach((el, i) => { if (keep[i]) { el.scrollTop = keep[i][0]; el.scrollLeft = keep[i][1]; } });
+  if (sameScreen) $stage.querySelectorAll('.catalog, .content, .mo-row, .pp-scroll').forEach((el, i) => { if (keep[i]) { el.scrollTop = keep[i][0]; el.scrollLeft = keep[i][1]; } });
+  dissolve?.();
+  if (sameScreen && !hadBar) $stage.querySelector('.cartbar')?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, easing: 'ease-out' });
   prev = { screen: S.screen, modal: S.modal?.type || null, count: cartCount() };
   if (S.screen === 'done' && nav) startDoneCountdown();
 }
@@ -1096,10 +1150,10 @@ const A = {
   offers() { S.cat = 'offers'; go('menu'); },
   signOut() {   // leave the loyalty profile: keep the order, drop member-only benefits
     S.member = null; S.loyalty = null;
-    S.cart = S.cart.filter((l) => !l.reward);
+    S.cart = S.cart.filter((l) => !l.reward && !l.offer);
     if (S.cat === 'offers') S.cat = 'popular';
     S.modal = null; render();
-    toast(null, 'Signed out of Wild Club', 'logout');
+    toast(null, 'Signed out of OAK Club', 'logout');
   },
   key(k) {
     const m = { ...S.modal, err: false }; let c = m.code || '';
@@ -1111,6 +1165,7 @@ const A = {
   cat(id) { S.cat = id; render(true); },
   openItem(id) { modal({ type: 'item', id, qty: 1 }); },
   quickAdd(id, el) {
+    if (extrasFor(byId[id]).length) return A.customise(id);   // plain bowls and smoothies: toppings are included, so pick them first
     const it = byId[id];
     if (isCustom(it)) return A.addAsIs(id, el);
     if (it.type === 'bundle') return A.openItem(id);
@@ -1126,7 +1181,7 @@ const A = {
     render();
   },
   popDec(id) {   // take one unit off the most recently added (non-reward) line of this item
-    const l = [...S.cart].reverse().find((x) => x.itemId === id && !x.reward); if (!l) return;
+    const l = [...S.cart].reverse().find((x) => x.itemId === id && !x.reward && !x.offer); if (!l) return;
     if (l.qty > 1) l.qty--; else S.cart = S.cart.filter((x) => x !== l);
     render();
   },
@@ -1138,7 +1193,10 @@ const A = {
   },
   cz(patch) { Object.assign(S.cz, patch); render(); },
   czGo(i) { S.cz.step = i; render(true); },
-  extra(id, d) { const q = (S.cz.extras[id] || 0) + d; S.cz.extras[id] = Math.max(0, Math.min(3, q)); render(); },
+  extra(id, d) {
+    const cap = MAX_TOPPINGS[byId[S.cz.itemId].type], n = Object.values(S.cz.extras).reduce((x, y) => x + y, 0);
+    if (d > 0 && cap && n >= cap) return toast(null, `Up to ${cap} toppings with a smoothie`, 'info');
+    const q = (S.cz.extras[id] || 0) + d; S.cz.extras[id] = Math.max(0, Math.min(3, q)); render(); },
   toggleIng(g) { const r = S.cz.removed; S.cz.removed = r.includes(g) ? r.filter((x) => x !== g) : [...r, g]; render(); },
   czNext() {
     const steps = czSteps();
@@ -1170,6 +1228,15 @@ const A = {
     if (avail() < p) return toast(null, 'Not enough points yet', 'info');
     flyFrom(el); addToCart(r.item, null, 1, p); render();
   },
+  takeOffer(id, el) {
+    const ex = S.cart.find((l) => l.offer === id);
+    if (ex) { S.cart = S.cart.filter((l) => l !== ex); return render(); }
+    const o = OFFERED_ITEMS.find((x) => x.id === id), it = byId[o.item];
+    if (avail() < o.pts) return toast(null, 'Not enough points yet', 'info');
+    flyFrom(el);
+    S.cart.push({ uid: uid++, itemId: o.item, mods: isCustom(it) ? { base: it.bases?.opts[0].id || null, extras: {}, removed: [], menu: null } : null, qty: 1, unit: o.price, reward: 0, offer: id });
+    toast(it, `${it.name} added`); render();
+  },
   claim(id) {
     const on = S.claimed.includes(id);
     S.claimed = on ? S.claimed.filter((x) => x !== id) : [...S.claimed, id];
@@ -1185,13 +1252,17 @@ const A = {
     modal({ ...S.modal, code: c });
   },
   setLoyalty(id) { S.loyalty = S.loyalty === id ? null : id; render(); },
-  promoKey(k) { let c = S.modal.code || ''; if (k === 'del') c = c.slice(0, -1); else if (c.length < 14) c += k; modal({ ...S.modal, code: c, err: false }); },
+  promoKey(k) { let c = S.modal.code || ''; if (k === 'del') c = c.slice(0, -1); else if (c.length < 19) c += k; modal({ ...S.modal, code: c, err: false }); },
   verifyPromo() {
     const c = (S.modal.code || '').trim().toUpperCase();
-    if (PROMO_CODES[c]) { S.promo = c; S.modal = null; render(); toast(null, `Promo ${c} applied · ${PROMO_CODES[c].label}`, 'sell'); }
+    const no = c.replace(/[ -]/g, '');
+    if (GIFT_CARDS[no]) return modal(GIFT_CARDS[no].balance > 0 ? { type: 'giftcard', code: no } : { ...S.modal, err: 'empty' });
+    if (PROMO_CODES[c]) { S.promo = c; S.modal = null; render(); toast(null, `${PROMO_CODES[c].label} voucher applied`, 'sell'); }
     else modal({ ...S.modal, err: true });
   },
-  removePromo() { S.promo = null; S.modal = null; render(); },
+  removePromo() { S.promo = null; render(); },
+  useGift(no) { S.gift = { no, paid: null }; S.modal = null; render(); toast(null, `Gift card applied · ${fmt(giftUsed())}`, 'credit_card'); },
+  removeGift() { S.gift = null; render(); },
   applyCoupon() { S.coupon = S.modal.pick || null; S.modal = null; render(); if (S.coupon) toast(null, 'Coupon applied', 'confirmation_number'); },
   /* scan */
   openScan(from) { S.scan = { from, items: [], n: 0 }; go('scan'); },
@@ -1218,8 +1289,12 @@ const A = {
   },
   /* checkout & payment */
   checkout() {
-    S.pay = { method: null, phase: 'select', left: 90 };
     S.orderNo = S.orderNo || 100 + Math.floor(Math.random() * 900);
+    if (S.gift && !due()) {   // the gift card covers everything: no payment choice needed
+      S.pay = { method: 'gift', phase: 'processing', left: 90 };
+      go('pay'); return A.settle();
+    }
+    S.pay = { method: null, phase: 'select', left: 90 };
     go('pay');
     clearInterval(payTimer);
     payTimer = setInterval(() => {
@@ -1232,9 +1307,12 @@ const A = {
   payCard() { S.pay.method = 'card'; S.pay.phase = 'card'; render(true); },
   payTwint() { S.pay.method = 'twint'; A.paid(); },
   paid() {
-    S.pay.phase = 'processing'; render(true);
+    S.pay.phase = 'processing'; render(true); A.settle();
+  },
+  settle() {
     setTimeout(() => {
       if (S.screen !== 'pay') return;
+      if (S.gift) { const used = giftUsed(); S.gift.paid = used; GIFT_CARDS[S.gift.no].balance = cents(GIFT_CARDS[S.gift.no].balance - used); }
       S.pay.phase = 'success'; render(true);
       if (S.member) S.member.points += earnPoints() - pointsUsed();
       setTimeout(() => { if (S.screen === 'pay') go('done'); }, 2000);
@@ -1257,23 +1335,24 @@ function fit() {
 }
 addEventListener('resize', fit); new ResizeObserver(fit).observe(document.documentElement); fit();
 
-/* Deep links for reviews, e.g. #screen=custom&item=harvest-poke&step=3&demo=1  or  #screen=menu&modal=item:harvest-poke */
+/* Deep links for reviews, e.g. #screen=custom&item=bowl-works&step=3&demo=1  or  #screen=menu&modal=item:bowl-works */
 function fromHash() {
   const p = new URLSearchParams(location.hash.slice(1));
   if (!p.get('screen')) return;
   if (p.get('demo')) {
     S.orderType = p.get('type') || 'dine';
     if (p.get('demo') !== 'guest') S.member = { ...DEMO_MEMBER };
-    addToCart('harvest-poke', { base: 'salmon', extras: { eggs: 1 }, removed: ['Pickled onions'], menu: null }, 1, 0, true);
-    addToCart('original-bowl', { base: 'm', extras: { pb: 1 }, removed: [], menu: null }, 1, 0, true);
-    addToCart('berry-wild', null, 1, 0, true);
-    if (p.get('demo') !== 'guest') { addToCart('cappuccino', null, 1, 500, true); S.tip = { pct: 5 }; S.loyalty = 'l10'; S.promo = 'WILD10'; }
+    addToCart('bowl-works', { base: null, extras: { granola: 1, pb: 1, strawberry: 1, whey: 1 }, removed: [], menu: null }, 1, 0, true);
+    addToCart('sig-fruity', { base: null, extras: {}, removed: ['Banana'], menu: null }, 1, 0, true);
+    addToCart('shake-hazelnut', null, 1, 0, true);
+    if (p.get('demo') !== 'guest') { addToCart('oakombucha', null, 1, 500, true); S.tip = { pct: 5 }; S.loyalty = 'l10'; S.promo = 'OAK10'; }
   }
+  if (GIFT_CARDS[p.get('gift')]) S.gift = { no: p.get('gift'), paid: null };
   if (p.get('cat')) S.cat = p.get('cat');
   if (p.get('contrast') === '1') $stage.classList.add('contrast');
   const screen = p.get('screen');
-  if (screen === 'custom') { A.customise(p.get('item') || 'harvest-poke', { menu: p.get('menu') === '1' }); S.cz.step = +(p.get('step') || 0); }
-  if (screen === 'scan') { S.scan = { from: 'menu', items: p.get('scanned') ? [{ id: 'scan-sparkling', qty: 2 }, { id: 'scan-mate', qty: 1 }, { id: 'scan-vivi', qty: 1 }] : [], n: 0 }; }
+  if (screen === 'custom') { A.customise(p.get('item') || 'bowl-works', { menu: p.get('menu') === '1' }); S.cz.step = +(p.get('step') || 0); }
+  if (screen === 'scan') { S.scan = { from: 'menu', items: p.get('scanned') ? [{ id: 'scan-coconut', qty: 2 }, { id: 'scan-kombucha', qty: 1 }, { id: 'scan-water', qty: 1 }] : [], n: 0 }; }
   if (['pay', 'done', 'printing'].includes(screen)) { S.pay = { method: p.get('method') || 'card', phase: p.get('phase') || 'select', left: 90 }; S.orderNo = 247; }
   S.screen = screen;
   const m = p.get('modal');
