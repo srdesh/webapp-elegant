@@ -1,4 +1,20 @@
+# OAKBERRY Zurich · Mobile web app (prototype)
+
+`index.html` is now the phone web app (designed at 402 × 874). It follows the OMK Web App V2 journey in Figma
+(page "⚡ OM WEB APP V2") in the kiosk's outline look, with the same logo, colours, menu, toppings, rewards, coupons, voucher codes and gift cards (`data.js` is shared).
+Files: `index.html` · `webapp.css` · `webapp.js`. The kiosk moved to `kiosk.html` and is otherwise unchanged.
+
+**Run:** `python3 -m http.server 8767` in this folder, then open http://localhost:8767 (or use the `kiosk-funky` entry in `.claude/launch.json`).
+
+**Journey:** splash → start page (Place order / Visit website) → OAK Club sign-in (member ID or email, then a 6-digit code; any digits work) or Skip → Dine-in / Takeaway / Pre-order (takeaway and pre-order sheet with date and time slot) → category grid → menu (sticky category tabs, Top picks, category banners, My Offers for members, search and filter sheet, language sheet, profile sheet) → item details (cup size, toppings, leave out, "Contains" sheet, quantity) → related suggestions → "Most popular items" upsell → checkout (edit and quantity, coupons sheet, You may also like, tip, voucher / gift card with errors, loyalty discounts, comments, billing) → Get notified sheet → payment method → placing your order → order placed. My Offers: points card, rewards (all rewards sheet), vouchers (claim), offered items.
+
+**Deep links:** `#menu&demo=1` (member with a cart) · `#menu&demo=guest` · `#offers&demo=1` · `#item&item=bowl-works` · `#checkout&demo=1` · `#pay&demo=1` · `#done&demo=1` · `#error` · add `&sheet=profile|search|lang|login|otp|coupons|related|gift|notify|terms`.
+
+---
+
 # OAKBERRY Zurich · Self-order kiosk (prototype)
+
+**Entry:** `kiosk.html` (was `index.html`).
 
 Clickable 1080 × 1920 portrait kiosk prototype. It follows the OMK Kiosk V2 journey, uses Burger King's loyalty sign-in as the model for the loyalty step, and takes its branding, menu and pictures from OAKBERRY (oakberry.com, Zurich shop: St. Annagasse 18, 8001 Zürich).
 
