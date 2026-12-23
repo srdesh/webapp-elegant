@@ -789,16 +789,14 @@ function boot() {
   S.screen = 'splash'; render();
   setTimeout(() => { history.replaceState({ screen: 'prestart' }, '', '#prestart'); S.screen = 'prestart'; render(); }, 1900);
 }
-/* On a wide screen (desktop preview) show the app in a 402 × 874 phone frame on black.
+/* On a wide screen (desktop preview) show the app at exactly 402 × 874 px on black, never scaled:
+   centred when the window is big enough, scrollable when it is shorter.
    The frame loads this same page with ?embed=1, so the app inside behaves exactly as on a phone. */
 function framePreview() {
   const embedded = new URLSearchParams(location.search).has('embed') || window.self !== window.top;
-  if (embedded || !matchMedia('(min-width: 500px)').matches) return false;
+  if (embedded || !matchMedia('(min-width: 441px)').matches) return false;   // phones up to 440 px wide get the app full screen
   document.documentElement.className = 'framed';
   document.body.innerHTML = `<iframe id="phone" title="${BRAND.name} web app" src="${location.pathname}?embed=1${location.hash}" width="402" height="874"></iframe>`;
-  const phone = document.getElementById('phone');
-  const fit = () => { phone.style.transform = `translate(-50%, -50%) scale(${Math.min(1, (innerHeight - 40) / 874, (innerWidth - 40) / 402)})`; };
-  fit(); addEventListener('resize', fit);
   return true;
 }
 if (!framePreview()) boot();
