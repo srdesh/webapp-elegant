@@ -1,6 +1,6 @@
-/* OAKBERRY Zurich · mobile web ordering.
-   Journey: OMK Web App V2 (Figma). Look: the kiosk's outline ("funky") theme. Menu, toppings, rewards, coupons,
-   promo codes and gift cards come from data.js, shared with the kiosk. */
+/* NO JUNK Zürich · mobile web ordering.
+   Journey: OMK Web App V2 (Figma). Look: the NO JUNK "elegant" kiosk (square thin frames, sage, bone, near-black).
+   Menu, option groups, rewards, coupons, promo codes and gift cards come from data-nojunk.js. */
 
 const $ = (s, r = document) => r.querySelector(s);
 const fmt = (n) => 'CHF ' + (Math.round(n * 100) / 100).toFixed(2);
@@ -10,27 +10,31 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const cents = (n) => Math.round(n * 100) / 100;
 
 const MENU_CATS = CATEGORIES.filter((c) => c.id !== 'popular');
+const BRAND = { name: 'NO JUNK', club: 'NO JUNK Club', shop: 'Lintheschergasse 13', city: '8001 Zürich', web: 'https://www.nojunk.ch' };
 const ORDER_TYPES = {
-  dine: { label: 'Dine-in', tag: 'DINE-IN', icon: 'restaurant', sub: 'Eat at St. Annagasse 18. We bring your order to your table.' },
+  dine: { label: 'Dine-in', tag: 'DINE-IN', icon: 'restaurant', sub: 'Eat in at Lintheschergasse 13. We bring your bowl to your table.' },
   take: { label: 'Takeaway', tag: 'TAKEAWAY', icon: 'shopping_bag', sub: 'Order now and collect it from the counter.' },
   pre:  { label: 'Pre-order', tag: 'PRE-ORDER', icon: 'event_available', sub: 'Pick a day and time, then collect it from the counter.' },
 };
 const LANGS = [['DE', 'German', 'de'], ['FR', 'French', 'fr'], ['IT', 'Italian', 'it'], ['EN', 'English', 'en']];
 const FILTERS = [
-  ['all', 'Show all', 'apps'], ['vegan', 'Vegan base', 'eco'], ['protein', 'Protein', 'fitness_center'],
-  ['organic', 'Organic açaí', 'spa'], ['new', 'New', 'auto_awesome'], ['top', 'Top selling', 'star'],
+  ['all', 'Show all', 'apps'], ['veggie', 'Vegetarian', 'eco'], ['vegan', 'Vegan', 'potted_plant'],
+  ['protein', 'High protein', 'fitness_center'], ['organic', 'Organic', 'spa'], ['top', 'Top selling', 'star'],
 ];
+/* Allergens as the webshop lists them per dish (item.contains in data-nojunk.js). */
 const ALLERGENS = {
-  gluten: ['grain', 'Gluten', 'Gluten is a group of proteins found in wheat, barley, rye and oats, for example in our granola.'],
-  peanuts: ['nutrition', 'Peanuts', 'Peanuts are one of the most common food allergies and can cause serious reactions.'],
-  nuts: ['psychiatry', 'Tree nuts', 'Tree nuts include hazelnuts, pistachios, almonds and cashews.'],
-  milk: ['water_drop', 'Milk', 'Milk proteins are found in whey protein and in dairy toppings.'],
-  soy: ['eco', 'Soy', 'Soy is a legume used in many protein bars.'],
-  vegan: ['potted_plant', 'Vegan base', 'Our organic açaí is vegan. Some toppings are not.'],
+  gluten: ['grain', 'Gluten', 'Gluten is found in wheat, barley, rye and oats, for example in the bread roll and some crunches.'],
+  egg: ['egg', 'Egg', 'Egg is used in some of our dressings.'],
+  milk: ['water_drop', 'Milk', 'Milk is in the burrata, feta, parmesan and the yoghurt salads.'],
+  nuts: ['psychiatry', 'Nuts', 'Nuts are in the muhammara, the pesto, the mixed nuts and the nut crunches.'],
+  fish: ['set_meal', 'Fish', 'Fish is in the salmon and in Worcester sauce.'],
+  sesame: ['grain', 'Sesame', 'Sesame is in the hummus and the Asian sesame dressing.'],
+  mustard: ['local_florist', 'Mustard', 'Mustard is in several of our dressings.'],
+  celery: ['eco', 'Celery', 'Celery is in our soup base.'],
 };
 
 /* Offers that show in the menu's "My Offers" section and the profile sheet: the club coupons. */
-const OFFER_ART = { 'c-treat': ['cookie', '#cfaee6'], 'c-bowl': ['percent', '#ffba31'], 'c-drinks': ['local_drink', '#ff9f9a'] };
+const OFFER_ART = { 'c-treat': ['water_bottle', '#e3daca'], 'c-bowl': ['percent', '#d4dcd5'], 'c-drinks': ['local_drink', '#e3daca'] };
 
 const S = {
   screen: 'splash', lang: 'EN', member: null, orderType: null, slot: null,
@@ -42,57 +46,47 @@ const S = {
 /* ---------------- helpers: pictures ---------------- */
 function pic(id, cls = '') {
   const it = byId(id) || {};
-  if (it.img) {
-    const tile = PICS[it.img] ? PICS[it.img][1] : '#fff';
-    return `<span class="pic ${cls}" style="--tile:${tile}"><img src="${IMG(it.img)}" alt="" loading="lazy" draggable="false"></span>`;
-  }
-  return `<span class="pic ${cls} pic-ic" style="--tile:${it.color || '#e9dcf3'}">${ic(it.icon || 'restaurant')}</span>`;
+  if (it.img) return `<span class="pic ${cls}"><img src="${IMG(it.img)}" alt="" loading="lazy" draggable="false"></span>`;
+  return `<span class="pic ${cls} pic-ic" style="--tile:${it.color || '#e3daca'}">${ic(it.icon || 'restaurant')}</span>`;
 }
 const artPic = (icon, color, cls = '') => `<span class="pic pic-ic ${cls}" style="--tile:${color}">${ic(icon)}</span>`;
 const avatar = (cls = '') => `<span class="av ${cls}"><img src="assets/img/member-photo.jpg" alt=""></span>`;
 
 /* ---------------- item options ---------------- */
-const isTop = (it) => it.type === 'bowl' || it.type === 'smoothie';
+/* Signature bowls ('hearty'): size, leave out, bread roll. Own bowls, the soup and smoothies ('bundle'): the
+   webshop's option groups with their limits (min 1 = required). Everything else is added as it is. */
+const hasOpts = (it) => it.type === 'hearty' || (it.type === 'bundle' && (it.groups || []).length > 0);
+const groupSub = (g) => (g.min ? (g.max > g.min ? `Choose ${g.min} or ${g.max}` : `Choose ${g.min}`) : g.max === 1 ? 'Choose one if you like' : `Up to ${g.max}`);
 function groupsFor(it) {
-  const g = [];
-  if (isTop(it)) {
-    g.push({ id: 'size', name: 'Cup size', sub: 'Choose one', req: true, max: 1, radio: true,
-      opts: ITEMS.filter((x) => x.type === it.type).map((x) => ({ id: x.id, name: `${x.name.replace(/ (Bowl|Smoothie)$/, '')} · ${x.badge}`, abs: x.price })) });
-    const groups = [...new Set(EXTRAS.map((e) => e.group))];
-    groups.forEach((gr) => g.push({ id: gr, name: gr, top: true,
-      sub: it.type === 'smoothie' ? 'Up to 3 toppings in total' : 'Unlimited, select any',
-      opts: EXTRAS.filter((e) => e.group === gr).map((e) => ({ id: e.id, name: e.name, price: e.price })) }));
-  } else if (it.type === 'signature') {
-    g.push({ id: 'leave', name: 'Leave out', sub: 'Tap what you don’t want', opts: it.ing.map((n) => ({ id: n, name: n, price: 0, leave: true })) });
-    g.push({ id: 'extra', name: 'Extra toppings', sub: 'Select up to 2', max: 2, opts: EXTRAS.filter((e) => e.price > 0).map((e) => ({ id: e.id, name: e.name, price: e.price })) });
-  }
-  return g;
+  if (it.type === 'hearty') return [
+    { id: 'size', name: it.bases.title, sub: it.bases.sub, req: true, min: 1, max: 1, radio: true, opts: it.bases.opts.map((o) => ({ id: o.id, name: o.name, note: o.sub, price: o.price })) },
+    { id: 'leave', name: 'Leave out', sub: 'Tap what you don’t want', opts: it.ing.map((n) => ({ id: n, name: n, price: 0, leave: true })) },
+    { id: ROLL.key, name: ROLL.title, sub: groupSub(ROLL), max: ROLL.max, opts: ROLL.opts },
+  ];
+  if (it.type === 'bundle') return (it.groups || []).map((g) => ({ id: g.key, name: g.title, sub: groupSub(g), req: g.min > 0, min: g.min, max: g.max, opts: g.opts }));
+  return [];
 }
 function allergensFor(it) {
-  const a = new Set();
-  const txt = `${it.desc} ${(it.ing || []).join(' ')}`.toLowerCase();
-  if (isTop(it) || (it.tags || []).includes('Vegan base')) a.add('vegan');
-  if (/granola|oats/.test(txt) || it.type === 'signature' || it.type === 'bowl') a.add('gluten');
-  if (/peanut|paçoca/.test(txt)) a.add('peanuts');
-  if (/hazelnut|pistachio|almond|cashew|tree nuts/.test(txt)) a.add('nuts');
-  if (/whey|milk|collagen/.test(txt) && !/almond milk|coconut milk/.test(txt) || /whey/.test(txt)) a.add('milk');
-  if (/soy/.test(txt)) a.add('soy');
-  return [...a];
+  const txt = (it.contains || '').toLowerCase();
+  return Object.keys(ALLERGENS).filter((k) => txt.includes(k === 'nuts' ? 'nut' : k));
 }
 const optPrice = (o) => o.price || 0;
 function unitFor(state) {
-  const it = byId(state.base || state.id);
+  const it = byId(state.id);
   let u = it.price;
-  groupsFor(byId(state.id)).forEach((g) => { if (g.radio) return; (state.picks[g.id] || []).forEach((oid) => { const o = g.opts.find((x) => x.id === oid); if (o) u += optPrice(o); }); });
+  groupsFor(it).forEach((g) => (state.picks[g.id] || []).forEach((oid) => { const o = g.opts.find((x) => x.id === oid); if (o) u += optPrice(o); }));
   return cents(u);
 }
 function describe(state) {
   const it = byId(state.id); const parts = [];
-  if (isTop(it)) { const b = byId(state.base); parts.push(b.badge); }
-  groupsFor(it).forEach((g) => { if (g.radio) return; (state.picks[g.id] || []).forEach((oid) => { const o = g.opts.find((x) => x.id === oid); if (o) parts.push(o.leave ? 'No ' + o.name.toLowerCase() : o.name); }); });
-  return parts.join(', ');
+  groupsFor(it).forEach((g) => (state.picks[g.id] || []).forEach((oid) => { const o = g.opts.find((x) => x.id === oid); if (o) parts.push(o.leave ? 'No ' + o.name : g.radio ? o.name : (o.price ? '+ ' : '') + o.name); }));
+  return parts.join(' · ');
 }
-const topCount = (state) => groupsFor(byId(state.id)).filter((g) => g.top).reduce((n, g) => n + (state.picks[g.id] || []).length, 0);
+const defaultPicks = (it) => Object.fromEntries(groupsFor(it).filter((g) => g.radio).map((g) => [g.id, [g.opts[0].id]]));
+const missingGroup = (state) => groupsFor(byId(state.id)).find((g) => g.min && (state.picks[g.id] || []).length < g.min);
+const isBowl = (it) => it.type === 'hearty' || it.bowl;
+const isDrinkLike = (it) => it.type === 'drink' || it.drink;
+const vatRate = () => (S.orderType === 'dine' || !S.orderType ? 8.1 : 2.6);   // Swiss VAT: eat in 8.1%, take away 2.6%
 
 /* ---------------- cart & money ---------------- */
 const lineKey = () => 'l' + Math.random().toString(36).slice(2, 8);
@@ -100,12 +94,11 @@ const qtyOf = (id) => S.cart.filter((l) => l.id === id && !l.reward).reduce((n, 
 const cartCount = () => S.cart.reduce((n, l) => n + l.qty, 0);
 const lineTotal = (l) => l.unit * l.qty;
 const itemsTotal = () => cents(S.cart.reduce((s, l) => s + lineTotal(l), 0));
-const typeOf = (l) => byId(l.base || l.id).type;
 function couponDisc() {
   const c = COUPONS.find((x) => x.id === S.coupon); if (!c) return 0;
-  if (c.chf) return S.cart.some((l) => ['bowl', 'signature'].includes(typeOf(l))) ? Math.min(c.chf, itemsTotal()) : 0;
-  const scope = c.scope === 'bowl' ? ['bowl', 'signature'] : ['smoothie', 'drink'];
-  return cents(S.cart.filter((l) => scope.includes(typeOf(l))).reduce((s, l) => s + lineTotal(l), 0) * c.pct / 100);
+  if (c.chf) return S.cart.some((l) => isBowl(byId(l.id))) ? Math.min(c.chf, itemsTotal()) : 0;
+  const inScope = c.scope === 'bowl' ? isBowl : isDrinkLike;
+  return cents(S.cart.filter((l) => inScope(byId(l.id))).reduce((s, l) => s + lineTotal(l), 0) * c.pct / 100);
 }
 function loyaltyDisc() {
   const d = LOYALTY_DISCOUNTS.find((x) => x.id === S.loyalty); if (!d || !S.member) return 0;
@@ -132,7 +125,7 @@ function addLine(line) {
 }
 function quickAdd(id) {
   const it = byId(id);
-  if (isTop(it) || it.type === 'signature') return openItem(id);
+  if (hasOpts(it)) return openItem(id);
   addLine({ id, qty: 1, unit: it.price, desc: '' });
   toast(`${it.name} added`); render(); bump();
 }
@@ -168,8 +161,8 @@ function bump() { const b = $('.cobar .cnt'); if (b) { b.classList.remove('pop')
 function topbar(title) {
   return `<header class="topbar">
     <button class="tb-btn" data-act="back" aria-label="Back">${ic('arrow_back')}</button>
-    ${S.member ? `<button class="tb-av" data-act="profile" aria-label="Your profile">${avatar()}</button>` : `<button class="tb-btn" data-act="login" aria-label="Log in to OAK Club">${ic('person')}</button>`}
-    ${title ? `<h1 class="tb-title">${title}</h1>` : `<div class="tb-logo"><img src="assets/oak/logo-light.svg" alt="OAKBERRY"></div>`}
+    ${S.member ? `<button class="tb-av" data-act="profile" aria-label="Your profile">${avatar()}</button>` : `<button class="tb-btn" data-act="login" aria-label="Log in to ${BRAND.club}">${ic('person')}</button>`}
+    ${title ? `<h1 class="tb-title">${title}</h1>` : `<div class="tb-logo"><img src="assets/nojunk/logo.png" alt="${BRAND.name}"></div>`}
     <span class="tb-sp"></span>
     <button class="tb-btn" data-act="lang" aria-label="Language">${ic('language')}</button>
     <button class="tb-btn" data-act="search" aria-label="Search and filter">${ic('search')}</button>
@@ -184,36 +177,38 @@ const footer = () => `<footer class="om-foot">
 
 /* ---------------- screens ---------------- */
 const SCREENS = {
-  splash: () => `<section class="splash">
-    <div class="sp-mark"><img src="assets/oak/mark.svg" alt=""></div>
-    <img class="sp-word" src="assets/oak/logo-light.svg" alt="OAKBERRY">
-    <p class="sp-tag">Not just açaí, it’s <b>OAKBERRY.</b></p></section>`,
+  splash: () => `<section class="splash">${heroBg()}
+    <img class="sp-logo" src="assets/nojunk/logo-white.png" alt="${BRAND.name}">
+    <p class="sp-tag">Simply good food</p><small class="sp-sub">Fresh from the farm to your bowl.</small></section>`,
 
   prestart: () => `<section class="hero-page">
-    <div class="hero-bg"><img src="assets/oak/splash.webp" alt=""></div>
-    <div class="hero-logo"><img src="assets/oak/logo-light.svg" alt="OAKBERRY Zurich"><small>Zurich · St. Annagasse 18</small></div>
+    ${heroBg()}
+    <div class="hero-logo"><img src="assets/nojunk/logo-white.png" alt="${BRAND.name} Zürich"><small>Zürich · ${BRAND.shop}</small></div>
     <div class="hero-fill"></div>
+    <h2 class="hero-h rise">Simply<br>good food</h2>
+    <p class="hero-p rise">Fresh from the farm to your bowl. Chef-created. Local ingredients.</p>
     <div class="choice-card rise">
       <button class="ch" data-act="place">${ic('arrow_forward', 'ch-ic')}<span><b>Place order</b><small>Dine-in, takeaway or pre-order now. Tap to place an order.</small></span></button>
-      <a class="ch" href="https://www.oakberry.com" target="_blank" rel="noopener">${ic('open_in_new', 'ch-ic')}<span><b>Visit website</b><small>News, bowls and shops from OAKBERRY.</small></span></a>
+      <a class="ch" href="${BRAND.web}" target="_blank" rel="noopener">${ic('open_in_new', 'ch-ic')}<span><b>Visit website</b><small>Our story, bowls and catering at nojunk.ch.</small></span></a>
     </div>${footer()}</section>`,
 
   loyalty: () => `<section class="hero-page dark">
-    <div class="hero-bg"><img src="assets/oak/splash.webp" alt=""></div>
+    ${heroBg()}
     <div class="loy-card rise">
-      <div class="loy-img"><img src="assets/oak/cup-hand.png" alt=""><span class="loy-badge">OAK Club</span></div>
-      <h2 class="loy-h">Sign in &amp; <em>earn</em></h2>
-      <p class="loy-p">Get ${POINTS_PER_CHF} points per franc, rewards and member-only discounts with the OAK Club.</p>
-      <button class="btn btn-primary" data-act="login">Log in to OAK Club</button>
+      <div class="loy-img"><img src="assets/nojunk/silvios-choice.jpg" alt=""><span class="loy-badge">${BRAND.club}</span></div>
+      <h2 class="loy-h">Sign in &amp; earn</h2>
+      <p class="loy-p">Get ${POINTS_PER_CHF} points per franc, rewards and member-only discounts with the ${BRAND.club}.</p>
+      <button class="btn btn-primary" data-act="login">Log in to ${BRAND.club}</button>
       <button class="btn-text" data-act="create">Create account</button>
     </div>
     <button class="btn btn-ghost rise" data-act="skip">Skip and continue</button>
     ${footer()}</section>`,
 
   start: () => `<section class="hero-page">
-    <div class="hero-bg"><img src="assets/oak/splash.webp" alt=""></div>
-    <div class="hero-logo sm"><img src="assets/oak/logo-light.svg" alt="OAKBERRY Zurich"></div>
+    ${heroBg()}
+    <div class="hero-logo sm"><img src="assets/nojunk/logo-white.png" alt="${BRAND.name} Zürich"></div>
     <div class="hero-fill"></div>
+    <h2 class="hero-h sm rise">How would you<br>like to eat?</h2>
     <div class="choice-card rise">
       ${Object.entries(ORDER_TYPES).map(([k, t]) => `<button class="ch" data-act="otype" data-arg="${k}">${ic(t.icon, 'ch-ic')}<span><b>${t.label}</b><small>${t.sub}</small></span></button>`).join('')}
     </div>
@@ -221,14 +216,15 @@ const SCREENS = {
       <div class="mc-l">
         <div class="mc-who">${avatar()}<span><b>${esc(S.member.name)}</b><small>${pointsLeft().toLocaleString('de-CH')} points</small></span></div>
         <div class="mc-links"><button data-act="offers">My offers</button><i>/</i><button data-act="logout">Log out</button></div>
-      </div><div class="mc-img"><img src="assets/oak/cup-hand.png" alt=""></div></div>` : ''}
+      </div><div class="mc-img"><img src="assets/nojunk/green-passion.jpg" alt=""></div></div>` : ''}
     ${footer()}</section>`,
 
   cats: () => `${topbar()}<section class="cats page-pad">
     <div class="ot-pill">${ic(ORDER_TYPES[S.orderType || 'dine'].icon)}${ORDER_TYPES[S.orderType || 'dine'].label}${S.slot ? ` · ${esc(S.slot.label)}` : ''}<button data-act="change-type">Change</button></div>
     <h2 class="h-page">What are you <em>craving?</em></h2>
+    <p class="lead-sm">Chef-created bowls by Silvio Germann, with fresh, seasonal and local ingredients.</p>
     <div class="cat-grid">
-      ${S.member ? `<button class="cat-tile rise" data-act="cat" data-arg="offers">${artPic('redeem', '#ffba31', 'ct-pic')}<b>My Offers</b></button>` : ''}
+      ${S.member ? `<button class="cat-tile rise" data-act="cat" data-arg="offers">${artPic('redeem', '#557557', 'ct-pic on')}<b>My Offers</b></button>` : ''}
       ${MENU_CATS.map((c) => { const it = ITEMS.find((i) => i.cat.includes(c.id) && i.img) || ITEMS.find((i) => i.cat.includes(c.id));
         return `<button class="cat-tile rise" data-act="cat" data-arg="${c.id}">${pic(it.id, 'ct-pic')}<b>${c.label}</b></button>`; }).join('')}
     </div></section>${cobar()}`,
@@ -251,8 +247,9 @@ function matches(it) {
   const f = S.filters, q = S.query.trim().toLowerCase();
   if (q && !(`${it.name} ${it.desc}`.toLowerCase().includes(q))) return false;
   if (!f.length) return true;
-  return f.every((k) => ({ vegan: (it.tags || []).includes('Vegan base'), protein: (it.tags || []).includes('Protein'),
-    organic: (it.tags || []).includes('Organic açaí'), new: it.badge === 'New', top: POPULAR.includes(it.id) }[k]));
+  const tags = it.tags || []; const protein = parseInt((tags.find((t) => / g protein$/.test(t)) || '0'), 10);
+  return f.every((k) => ({ veggie: tags.includes('Vegetarian') || tags.includes('Vegan'), vegan: tags.includes('Vegan'), protein: protein >= 35,
+    organic: tags.includes('Organic'), top: POPULAR.includes(it.id) }[k]));
 }
 const row = (it, opts = {}) => {
   const q = qtyOf(it.id);
@@ -276,7 +273,8 @@ function menuScreen() {
   <nav class="cat-tabs" id="cat-tabs">${cats.map((c) => `<button class="${c.id === active ? 'on' : ''}" data-act="tab" data-arg="${c.id}">${c.label}</button>`).join('')}</nav>
   ${filtered ? `<div class="filter-row">${S.query ? `<span class="fchip">${ic('search')}“${esc(S.query)}”</span>` : ''}${S.filters.map((k) => { const f = FILTERS.find((x) => x[0] === k); return `<span class="fchip">${ic(f[2])}${f[1]}</span>`; }).join('')}<button class="lnk-sm" data-act="clear-filters">Clear all</button></div>` : ''}
   <section class="menu">
-    ${S.member ? '' : `<button class="club-teaser" data-act="login">${ic('loyalty', 'fill')}<span><b>Join the OAK Club</b><small>Log in to earn points and unlock My Offers.</small></span>${ic('chevron_right')}</button>`}
+    ${S.member ? '' : `<button class="club-teaser" data-act="login">${ic('loyalty', 'fill')}<span><b>Join the ${BRAND.club}</b><small>Log in to earn points and unlock My Offers.</small></span>${ic('chevron_right')}</button>`}
+    ${filtered ? '' : promo()}
     ${top.length ? `<h2 class="h-sec">Top picks <span class="flame">${ic('local_fire_department', 'fill')}</span></h2>
     <div class="hscroll">${top.map((it) => `<button class="pick" data-act="item" data-arg="${it.id}">
       <span class="pick-pic">${pic(it.id)}<span class="plus sm ${qtyOf(it.id) ? 'has' : ''}" data-act="quick" data-arg="${it.id}">${qtyOf(it.id) ? `<b>${qtyOf(it.id)}</b>` : ic('add')}</span></span>
@@ -284,12 +282,20 @@ function menuScreen() {
     ${MENU_CATS.map((c) => { const list = ITEMS.filter((i) => i.cat.includes(c.id) && matches(i)); if (!list.length) return '';
       return `${banner(c)}<div class="rows">${list.map((it) => row(it)).join('')}</div>`; }).join('')}
     ${filtered && !ITEMS.some(matches) ? `<div class="empty">${ic('search_off')}<b>Nothing found</b><small>Try another word or clear the filters.</small></div>` : ''}
-    ${S.member ? `<div class="cat-banner offers-banner" id="sec-offers" data-sec="offers"><div><h2>My Offers</h2><small>Your OAK Club coupons. One per order.</small></div>${artPic('redeem', '#ffba31', 'cb-pic')}</div>
+    ${S.member ? `<div class="cat-banner offers-banner" id="sec-offers" data-sec="offers"><div><h2>My Offers</h2><small>Your ${BRAND.club} coupons. One per order.</small></div>${artPic('redeem', '#557557', 'cb-pic on')}</div>
       <div class="rows">${COUPONS.map(offerRow).join('')}</div>
       <button class="btn btn-ghost wide" data-act="offers">See all offers &amp; rewards</button>` : ''}
   </section>${cobar()}`;
 }
-const offerRow = (c) => { const on = S.coupon === c.id; const [i, col] = OFFER_ART[c.id] || ['sell', '#ffba31'];
+/* Promo banner, as on the kiosk: Silvio's Choice on slate. */
+function promo() {
+  const it = byId('silvios-choice');
+  return `<article class="promo" data-act="item" data-arg="${it.id}"><div class="pr-t"><small>Created by Silvio Germann</small><h2>${esc(it.name)}</h2>
+    <p>Swiss chicken breast, burrata, guacamole and mustard dressing.</p><span class="pr-row"><b>${fmt(it.price)}</b><span class="pr-go">Try it${ic('arrow_forward')}</span></span></div>
+    <img src="${IMG(it.img)}" alt=""></article>`;
+}
+const heroBg = () => `<div class="hero-bg"><video src="assets/video/no-junk-splash.mp4" poster="assets/nojunk/splash-poster.jpg" autoplay muted loop playsinline aria-hidden="true"></video></div>`;
+const offerRow = (c) => { const on = S.coupon === c.id; const [i, col] = OFFER_ART[c.id] || ['sell', '#e3daca'];
   return `<article class="row" data-act="coupon-toggle" data-arg="${c.id}"><div class="row-t"><h3>${esc(c.title)}</h3><p>${esc(c.sub)}</p><div class="price sm">Valid until ${esc(c.exp)}</div></div>
     <div class="row-p">${artPic(i, col)}<button class="plus ${on ? 'has' : ''}" data-act="coupon-toggle" data-arg="${c.id}" aria-label="Use ${esc(c.title)}">${ic(on ? 'check' : 'add')}</button></div></article>`; };
 function cobar() {
@@ -316,7 +322,7 @@ function offersScreen() {
   return `${topbar()}
   <nav class="cat-tabs"><button class="on">My Offers</button>${MENU_CATS.map((c) => `<button data-act="cat" data-arg="${c.id}">${c.label}</button>`).join('')}</nav>
   <section class="offers">
-    <div class="pts-card rise"><div class="pc-top">${avatar()}<span><b>${esc(S.member.name)}</b><small>OAK Club member</small></span><strong class="count" data-to="${pointsLeft()}">${pointsLeft().toLocaleString('de-CH')}</strong></div>
+    <div class="pts-card rise"><div class="pc-top">${avatar()}<span><b>${esc(S.member.name)}</b><small>${BRAND.club} member</small></span><strong class="count" data-to="${pointsLeft()}">${pointsLeft().toLocaleString('de-CH')}</strong></div>
       <div class="bar"><i style="width:${pct}%"></i></div>
       <div class="pc-bot"><span><small>Next reward</small><b>${esc(next.label)}</b></span><b>${Math.max(0, next.pts - pointsLeft())} pts more</b></div></div>
     <div class="sec-head"><h2 class="h-sec">Rewards</h2><button class="lnk-sm" data-act="all-rewards">${REWARDS.length - 3} more</button></div>
@@ -337,32 +343,33 @@ function offersScreen() {
 function openItem(id, from, editKey) {
   const it = byId(id); const line = editKey && S.cart.find((l) => l.key === editKey);
   S.item = line ? { id, base: line.base, picks: JSON.parse(JSON.stringify(line.picks || {})), qty: line.qty, editKey, from: from || 'checkout' }
-    : { id, base: isTop(it) ? id : null, picks: {}, qty: 1, from: from || S.screen };
+    : { id, base: null, picks: defaultPicks(it), qty: 1, from: from || S.screen };
   go('item');
 }
 function itemScreen() {
   const st = S.item; if (!st) { setTimeout(() => go('menu'), 0); return ''; }
   const it = byId(st.id); const groups = groupsFor(it); const al = allergensFor(it);
-  const unit = unitFor(st); const smoothieMax = it.type === 'smoothie' ? (MAX_TOPPINGS.smoothie || 3) : Infinity; const tc = topCount(st);
+  const unit = unitFor(st); const miss = missingGroup(st);
   return `<header class="item-bar" id="item-bar" aria-hidden="true">
     <button class="tb-btn" data-act="back" aria-label="Back" tabindex="-1">${ic('arrow_back')}</button><h2>${esc(it.name)}</h2><span class="ib-pr">${fmt(unitFor(st) * st.qty)}</span></header>
   <section class="item">
-    <div class="item-hero" style="--tile:${it.img && PICS[it.img] ? PICS[it.img][1] : it.color || '#e9dcf3'}">
+    <div class="item-hero">
       <button class="round-btn" data-act="back" aria-label="Back">${ic('arrow_back')}</button>
       ${it.img ? `<img src="${IMG(it.img)}" alt="">` : ic(it.icon || 'restaurant', 'hero-ic')}</div>
     <div class="item-head"><h1>${esc(it.name)}${POPULAR.includes(it.id) ? ' <span class="tag pop">Popular</span>' : it.badge ? ` <span class="tag">${esc(it.badge)}</span>` : ''}</h1>
-      <p>${esc(it.desc)}</p><div class="price lg">${fmt(byId(st.base || st.id).price)}</div></div>
+      <p>${esc(it.desc)}</p>${(it.tags || []).length ? `<div class="i-tags">${it.tags.map((t) => `<span>${esc(t)}</span>`).join('')}</div>` : ''}<div class="price lg">${fmt(it.price)}</div></div>
     ${al.length ? `<button class="contains" data-act="contains">Contains: <span class="al">${al.map((a) => `<i title="${ALLERGENS[a][1]}">${ic(ALLERGENS[a][0], 'fill')}</i>`).join('')}</span>${ic('chevron_right')}</button>` : ''}
-    ${groups.map((g) => { const sel = g.radio ? [st.base] : (st.picks[g.id] || []); const full = (g.max && sel.length >= g.max) || (g.top && tc >= smoothieMax);
+    ${groups.map((g) => { const sel = st.picks[g.id] || []; const full = g.max && sel.length >= g.max;
       return `<div class="opt-group ${g.collapsed ? 'closed' : ''}"><div class="og-head"><span><b>${g.name}</b><small>${g.sub || ''}</small></span><span class="req ${g.req ? '' : 'opt'}">${g.req ? 'Required' : 'Optional'}</span></div>
       ${g.opts.map((o) => { const on = sel.includes(o.id); const dis = !on && full && !g.radio;
-        return `<button class="og-row ${on ? 'on' : ''}" data-act="pick" data-arg="${g.id}|${o.id}" ${dis ? 'disabled' : ''}>
-          <span class="nm">${esc(o.name)}</span><span class="pr">${o.abs != null ? fmt(o.abs) : o.leave ? 'Remove' : o.price ? '+' + fmt(o.price) : 'Free'}</span>
+        return `<button class="og-row ${on ? 'on' : ''} ${o.img ? 'has-img' : ''}" data-act="pick" data-arg="${g.id}|${o.id}" ${dis ? 'disabled' : ''}>
+          ${o.img ? `<img class="og-img" src="${IMG(o.img)}" alt="" loading="lazy">` : o.icon ? `<span class="og-img ic">${ic(o.icon)}</span>` : ''}
+          <span class="nm">${esc(o.name)}${o.note ? `<small>${esc(o.note)}</small>` : ''}</span><span class="pr">${o.leave ? 'Remove' : o.price ? '+' + fmt(o.price) : g.radio ? 'Included' : 'Free'}</span>
           <span class="${g.radio ? 'radio' : 'check'}">${on ? ic(g.radio ? 'circle' : 'check', 'fill') : ''}</span></button>`; }).join('')}</div>`; }).join('')}
   </section>
     <div class="item-foot"><div class="qbar"><div class="qty"><button data-act="iq" data-arg="-1" ${st.qty <= 1 ? 'disabled' : ''} aria-label="Less">${ic('remove')}</button><b>${st.qty}</b><button data-act="iq" data-arg="1" aria-label="More">${ic('add')}</button></div>
       <span class="qsum">${fmt(unit * st.qty)}</span></div>
-      <button class="btn btn-primary" data-act="add-item">${st.editKey ? 'Update item' : 'Add item'}</button></div>`;
+      <button class="btn btn-primary" data-act="add-item" ${miss ? 'disabled' : ''}>${miss ? esc(miss.name) : st.editKey ? 'Update item' : 'Add item'}</button></div>`;
 }
 
 /* ---- global upsell ---- */
@@ -380,7 +387,7 @@ function popularScreen() {
 
 /* ---- checkout ---- */
 function checkoutScreen() {
-  if (!S.cart.length) return `${simpleBar('Checkout')}<section class="center-page">${ic('shopping_bag', 'big-ic')}<h2 class="h-page">Your cart is empty</h2><p class="muted">Add a bowl, a smoothie or a snack to get started.</p></section><div class="fixed-cta"><button class="btn btn-primary" data-act="to-menu">Back to menu</button></div>`;
+  if (!S.cart.length) return `${simpleBar('Checkout')}<section class="center-page">${ic('shopping_bag', 'big-ic')}<h2 class="h-page">Your cart is empty</h2><p class="muted">Add a bowl, a soup or a smoothie to get started.</p></section><div class="fixed-cta"><button class="btn btn-primary" data-act="to-menu">Back to menu</button></div>`;
   const cp = COUPONS.find((c) => c.id === S.coupon);
   const likes = LIKES.filter((id) => !S.cart.some((l) => l.id === id)).map(byId);
   const tips = [2, 5, 10];
@@ -414,16 +421,16 @@ function checkoutScreen() {
     <div class="who-bar">${avatar()}<b>${esc(S.member.name)}</b><i></i>${ic('loyalty', 'fill')}<b>${pointsLeft().toLocaleString('de-CH')}</b></div>
     <div class="loy-pills">${LOYALTY_DISCOUNTS.map((d) => { const on = S.loyalty === d.id; const can = on || pointsLeft() >= d.cost;
       return `<button class="lp ${on ? 'on' : ''}" data-act="loy" data-arg="${d.id}" ${can ? '' : 'disabled'}><b>${d.label}</b><i></i><span>${d.icon ? d.sub.replace(/ /g, '') : d.cost + ' pts'}</span></button>`; }).join('')}</div></section>`
-    : `<section class="band lilac"><button class="club-teaser in" data-act="login">${ic('loyalty', 'fill')}<span><b>Log in to OAK Club</b><small>Use your points for a discount and earn ${earnPoints()} pts with this order.</small></span>${ic('chevron_right')}</button></section>`}
+    : `<section class="band lilac"><button class="club-teaser in" data-act="login">${ic('loyalty', 'fill')}<span><b>Log in to ${BRAND.club}</b><small>Use your points for a discount and earn ${earnPoints()} pts with this order.</small></span>${ic('chevron_right')}</button></section>`}
   <section class="band"><div class="band-h"><h2 class="h-sec">Additional comments</h2>${ic('chat')}</div>
-    <label class="field area"><textarea id="comment" rows="3" placeholder="Write here, e.g. no spoon needed">${esc(S.comment)}</textarea></label></section>
+    <label class="field area"><textarea id="comment" rows="3" placeholder="Write here, e.g. no cutlery needed">${esc(S.comment)}</textarea></label></section>
   <section class="band bill"><div class="band-h"><h2 class="h-sec">Billing details</h2>${ic('receipt_long')}</div>
     <div class="br"><span>Item total</span><b>${fmt(itemsTotal())}</b></div>
     ${couponDisc() ? `<div class="br"><span>Coupon <em class="pill">${esc(cp.title)}</em></span><b>−${fmt(couponDisc())}</b></div>` : ''}
     ${loyaltyDisc() ? `<div class="br"><span>Loyalty discount <em class="pill">${ic('loyalty', 'fill')}${ld.label} (${ld.cost} pts)</em></span><b>−${fmt(loyaltyDisc())}</b></div>` : ''}
     ${voucherDisc() ? `<div class="br"><span>Voucher <em class="pill g">${esc(S.voucher)}</em></span><b>−${fmt(voucherDisc())}</b></div>` : ''}
     ${S.tip ? `<div class="br"><span>Tip</span><b>${fmt(tipAmount())}</b></div>` : ''}
-    <div class="br"><span>incl. VAT (8.1%)</span><b>${fmt(total() - total() / 1.081)}</b></div>
+    <div class="br"><span>incl. VAT (${vatRate()}%)</span><b>${fmt(total() - total() / (1 + vatRate() / 100))}</b></div>
     <div class="br tot"><span>To pay ${S.member ? `<em class="pill g">${ic('loyalty', 'fill')}${earnPoints()} pts earned</em>` : ''}</span><b>${fmt(total())}</b></div>
     ${S.gift ? `<div class="br"><span>Gift card ••${String(S.gift).slice(-4)}</span><b class="green">−${fmt(giftUsed())}</b></div><div class="br tot"><span>Left to pay</span><b>${fmt(due())}</b></div>` : ''}
   </section>
@@ -451,7 +458,7 @@ function doneScreen() {
       <div class="rr"><span>${ic('schedule')}${S.orderType === 'pre' && S.slot ? 'Pick-up' : 'Preparation time'}</span><b>${S.orderType === 'pre' && S.slot ? esc(S.slot.label) : '10~15 mins'}<small>${S.orderType === 'pre' ? '' : '(approx.)'}</small></b></div>
       <div class="rr"><span>${ic('payments')}${S.payWith === 'later' ? 'To pay at the counter' : 'Paid amount'}</span><b>${fmt(S.paid ?? 0)}</b></div>
       ${S.member ? `<div class="rr"><span>${ic('loyalty')}Points earned</span><b>+${S.earned}</b></div>` : ''}
-      <ul class="steps"><li>${ic('download')}Download your order receipt</li><li>${ic('hourglass_top')}We’ll ${S.contact.phone || S.contact.email ? 'notify you' : 'call your number'} when it’s ready</li><li>${ic('receipt')}Show the receipt and enjoy your OAKBERRY!</li></ul></div>
+      <ul class="steps"><li>${ic('download')}Download your order receipt</li><li>${ic('hourglass_top')}We’ll ${S.contact.phone || S.contact.email ? 'notify you' : 'call your number'} when it’s ready</li><li>${ic('receipt')}Show the receipt and enjoy your bowl!</li></ul></div>
     <button class="btn btn-primary" data-act="receipt">${ic('download')}Download receipt</button>
     <button class="btn btn-ghost" data-act="again">Place another order</button>
   </section>`;
@@ -478,12 +485,12 @@ const SHEETS = {
 
   slot: (d) => { const tab = d.tab || 'take'; const days = nextDays(); const date = d.date || days[tab === 'pre' ? 1 : 0].v; const slots = slotsFor(date);
     return sheetWrap(`<div class="seg2"><button class="${tab === 'take' ? 'on' : ''}" data-act="slot-tab" data-arg="take">Takeaway</button><button class="${tab === 'pre' ? 'on' : ''}" data-act="slot-tab" data-arg="pre">Pre-order</button><i class="ind ${tab}"></i></div>
-    ${tab === 'take' ? `<div class="asap">${ic('bolt', 'fill')}<span><b>As soon as possible</b><small>Ready in about 10–15 minutes at St. Annagasse 18.</small></span></div>` : `
+    ${tab === 'take' ? `<div class="asap">${ic('bolt', 'fill')}<span><b>As soon as possible</b><small>Ready in about 10–15 minutes at ${BRAND.shop}.</small></span></div>` : `
     <label class="field filled"><span>Select date</span><select id="slot-date" data-change="slot-date">${days.slice(1).map((x) => `<option value="${x.v}" ${x.v === date ? 'selected' : ''}>${x.l}</option>`).join('')}</select>${ic('calendar_month', 'f-ic')}</label>
     <label class="field filled"><span>Select time slot</span><select id="slot-time">${slots.map((s) => `<option>${s}</option>`).join('')}</select>${ic('expand_more', 'f-ic')}</label>`}
     ${sheetFoot(`<button class="btn btn-primary" data-act="slot-ok">Continue</button>`)}`); },
 
-  login: (d) => sheetWrap(`<div class="sh-ic">${ic('workspace_premium', 'fill')}</div><h3 class="sh-t">OAK Club login</h3><p class="sh-s">Log in to your OAK Club account to use your rewards and member discounts.</p>
+  login: (d) => sheetWrap(`<div class="sh-ic">${ic('workspace_premium', 'fill')}</div><h3 class="sh-t">${BRAND.club} login</h3><p class="sh-s">Log in to your ${BRAND.club} account to use your rewards and member discounts.</p>
     <form data-form="login"><label class="field ${S.loginId ? 'filled' : ''}"><span>Member ID / email</span><input id="login-id" type="email" inputmode="email" autocomplete="email" value="${esc(S.loginId)}" placeholder="Member ID or email"></label>
     ${d.err ? `<p class="err-msg">${ic('error')}${esc(d.err)}</p>` : ''}
     ${sheetFoot(`<button class="btn btn-primary" type="submit">Send code</button>`)}</form>`, 'dark'),
@@ -495,7 +502,7 @@ const SHEETS = {
     ${sheetFoot(`<button class="btn btn-primary" type="submit">Confirm code</button>`)}</form>`, 'dark'),
 
   logout: () => `<div class="scrim" data-act="close-sheet"></div><div class="modal" role="alertdialog" aria-modal="true">
-    <div class="mo-ic">${ic('warning')}</div><h3>Log out</h3><p>Are you sure you want to log out of your OAK Club account? Your order stays, but rewards and points discounts are removed.</p>
+    <div class="mo-ic">${ic('warning')}</div><h3>Log out</h3><p>Are you sure you want to log out of your ${BRAND.club} account? Your order stays, but rewards and points discounts are removed.</p>
     <div class="mo-btns"><button class="btn btn-ghost" data-act="close-sheet">Cancel</button><button class="btn btn-red" data-act="do-logout">Yes, log out</button></div></div>`,
 
   profile: () => sheetWrap(`<div class="prof-top">${avatar('lg')}<b>${esc(S.member.name)}</b>
@@ -505,7 +512,7 @@ const SHEETS = {
     ${sheetFoot(`<button class="btn btn-ghost" data-act="close-sheet">Back to menu</button>`)}`, 'tall profile'),
 
   search: (d) => { const sel = d.sel || S.filters.slice(); return sheetWrap(`<div class="search-empty">${ic('search', 'se-ic')}<small>Search or filter the menu to show results</small></div>
-    <form data-form="search"><label class="field search ${S.query ? 'filled' : ''}"><input id="q" type="search" enterkeyhint="search" value="${esc(S.query)}" placeholder="Search, e.g. pistachio">${ic('search', 'f-ic')}</label>
+    <form data-form="search"><label class="field search ${S.query ? 'filled' : ''}"><input id="q" type="search" enterkeyhint="search" value="${esc(S.query)}" placeholder="Search, e.g. salmon">${ic('search', 'f-ic')}</label>
     <div class="fchips">${FILTERS.map(([k, n, i]) => `<button type="button" class="fc ${k === 'all' ? (sel.length ? '' : 'on') : sel.includes(k) ? 'on' : ''}" data-act="fpick" data-arg="${k}">${ic(i)}${n}</button>`).join('')}</div>
     ${sheetFoot(`<button class="btn btn-primary" type="submit">Show results</button>`)}</form>`); },
 
@@ -514,7 +521,7 @@ const SHEETS = {
     <p class="note"><b>Note:</b> ${al.map((a) => ALLERGENS[a][2]).join(' ')} Ask the crew if you have an allergy.</p>
     ${sheetFoot(`<button class="btn btn-ghost" data-act="close-sheet">Close</button>`)}`); },
 
-  related: (d) => { const sel = d.sel || []; const list = LIKES.map(byId).filter((x) => x.id !== d.from); const add = sel.reduce((s, id) => s + byId(id).price, 0);
+  related: (d) => { const sel = d.sel || []; const list = [...MENU_SIDES, ...MENU_DRINKS].map((r) => byId(r.id)).filter((x) => x.id !== d.from); const add = sel.reduce((s, id) => s + byId(id).price, 0);
     return sheetWrap(`<h3 class="sh-t">Related suggestions</h3><p class="sh-s">Goes great with your ${esc(byId(d.from).name)}</p>
     <div class="sh-scroll"><div class="rows">${list.map((it) => { const on = sel.includes(it.id);
       return `<article class="row ${on ? 'picked' : ''}" data-act="rel-pick" data-arg="${it.id}"><div class="row-t"><h3>${esc(it.name)}</h3><p>${esc(it.badge || it.desc)}</p><div class="price">${fmt(it.price)}</div></div>
@@ -528,11 +535,11 @@ const SHEETS = {
   coupons: (d) => { const sel = d.sel !== undefined ? d.sel : S.coupon;
     return sheetWrap(`<h3 class="sh-t">Available discounts</h3><div class="sh-list">${COUPONS.map((c) => `<button class="cp ${sel === c.id ? 'on' : ''}" data-act="cp-pick" data-arg="${c.id}">
       <span class="cp-ic">${ic('confirmation_number', 'fill')}</span><span class="cp-t"><b>${esc(c.title)}</b><small>${esc(c.sub)}</small></span><span class="cp-r">${sel === c.id ? ic('check_circle', 'fill') : '<i></i>'}</span></button>`).join('')}</div>
-    ${S.member ? '' : `<p class="hint">Coupons are for OAK Club members. Log in to use them.</p>`}
+    ${S.member ? '' : `<p class="hint">Coupons are for ${BRAND.club} members. Log in to use them.</p>`}
     ${sheetFoot(`<button class="btn btn-ghost" data-act="close-sheet">Cancel</button><button class="btn btn-primary" data-act="cp-apply">Apply discount</button>`)}`); },
 
   gift: (d) => { const bal = GIFT_CARDS[d.no].balance; const pay = Math.min(bal, total());
-    return sheetWrap(`<h3 class="sh-t">Gift card</h3><div class="gcard"><small>Available balance</small><strong>${fmt(bal)}</strong><span>•••• •••• •••• ${d.no.slice(-4)}</span><img src="assets/oak/logo-light.svg" alt=""></div>
+    return sheetWrap(`<h3 class="sh-t">Gift card</h3><div class="gcard"><small>Available balance</small><strong>${fmt(bal)}</strong><span>•••• •••• •••• ${d.no.slice(-4)}</span><img src="assets/nojunk/logo-white.png" alt=""></div>
     <p class="sh-q">Pay ${pay >= total() ? 'the whole bill of ' : ''}${fmt(pay)} with this gift card?</p><p class="sh-s">After this payment the card balance will be ${fmt(bal - pay)}.</p>
     ${sheetFoot(`<button class="btn btn-ghost" data-act="close-sheet">Close</button><button class="btn btn-primary" data-act="gift-yes" data-arg="${d.no}">Yes, pay (${fmt(pay)})</button>`)}`); },
 
@@ -552,8 +559,8 @@ const SHEETS = {
       ${sheetFoot(`<button class="btn btn-primary" type="submit">Continue</button>`)}</form>`, 'tall'),
 
   terms: () => sheetWrap(`<h3 class="sh-t">Terms</h3><div class="sh-scroll note">
-    <p>Prices are in CHF and include 8.1% VAT. Orders are prepared at OAKBERRY Zurich, St. Annagasse 18, 8001 Zürich.</p>
-    <p>OAK Club points: ${POINTS_PER_CHF} points per franc spent after discounts. Points can be used for rewards and loyalty discounts. One coupon and one voucher per order.</p>
+    <p>Prices are in CHF and include VAT (8.1% to eat in, 2.6% to take away). Orders are prepared at ${BRAND.name}, ${BRAND.shop}, ${BRAND.city}.</p>
+    <p>${BRAND.club} points: ${POINTS_PER_CHF} points per franc spent after discounts. Points can be used for rewards and loyalty discounts. One coupon and one voucher per order.</p>
     <p>This is a clickable prototype: no payment is taken and no order is sent.</p></div>
     ${sheetFoot(`<button class="btn btn-ghost" data-act="close-sheet">Close</button>`)}`),
 };
@@ -646,7 +653,7 @@ const ACTIONS = {
   back, 'close-sheet': () => closeSheet(),
   place: () => go(S.member ? 'start' : 'loyalty'),
   skip: () => go('start'),
-  create: () => toast('Sign-up opens in the OAKBERRY app', 'info'),
+  create: () => toast(`Sign-up for the ${BRAND.club} opens soon`, 'info'),
   login: () => openSheet('login'),
   logout: () => openSheet('logout'),
   'do-logout': () => { S.member = null; S.loyalty = null; S.cart = S.cart.filter((l) => !l.reward && !l.special); S.coupon = null; closeSheet(); toast('You are logged out', 'logout'); if (S.screen === 'offers') go('menu'); else render(); },
@@ -670,13 +677,13 @@ const ACTIONS = {
   quick: (a) => quickAdd(a),
   contains: () => openSheet('contains'),
   pick: (a) => { const [gid, oid] = a.split('|'); const st = S.item; const g = groupsFor(byId(st.id)).find((x) => x.id === gid);
-    if (g.radio) st.base = oid; else { const cur = st.picks[gid] || []; st.picks[gid] = cur.includes(oid) ? cur.filter((x) => x !== oid) : [...cur, oid]; }
+    if (g.radio) st.picks[gid] = [oid]; else { const cur = st.picks[gid] || []; st.picks[gid] = cur.includes(oid) ? cur.filter((x) => x !== oid) : g.max === 1 ? [oid] : [...cur, oid]; }
     render(); },
   iq: (a) => { S.item.qty = Math.max(1, S.item.qty + +a); render(); },
-  'add-item': () => { const st = S.item; const it = byId(st.id); const line = { id: st.id, base: st.base, picks: st.picks, qty: st.qty, unit: unitFor(st), desc: describe(st) };
+  'add-item': () => { const st = S.item; const it = byId(st.id); if (missingGroup(st)) return; const line = { id: st.id, base: st.base, picks: st.picks, qty: st.qty, unit: unitFor(st), desc: describe(st) };
     if (st.editKey) { const l = S.cart.find((x) => x.key === st.editKey); Object.assign(l, line); toast('Item updated'); go('checkout'); return; }
     addLine(line); const from = st.from === 'item' ? 'menu' : st.from; go(from === 'checkout' ? 'checkout' : (from || 'menu')); bump(); toast(`${it.name} added`);
-    if (isTop(it) || it.type === 'signature') setTimeout(() => openSheet('related', { from: st.id, sel: [] }), 350); },
+    if (isBowl(it)) setTimeout(() => openSheet('related', { from: st.id, sel: [] }), 350); },
   'rel-pick': (a) => { const s = sheetState.sel; sheetState.sel = s.includes(a) ? s.filter((x) => x !== a) : [...s, a]; renderSheet(); },
   'rel-add': () => { sheetState.sel.forEach((id) => addLine({ id, qty: 1, unit: byId(id).price, desc: '' })); const n = sheetState.sel.length; closeSheet(); render(); bump(); toast(`${n} item${n > 1 ? 's' : ''} added`); },
   'to-checkout': () => { S.upsell = []; const left = POPULAR.filter((id) => !S.cart.some((l) => l.id === id)); go(left.length ? 'popular' : 'checkout'); },
@@ -684,7 +691,7 @@ const ACTIONS = {
   'upsell-add': () => { S.upsell.forEach((id) => addLine({ id, qty: 1, unit: byId(id).price, desc: '' })); S.upsell = []; go('checkout', { hash: true }); },
   'skip-upsell': () => { S.upsell = []; go('checkout'); },
   'to-menu': () => go('menu'),
-  edit: (a) => { const l = S.cart.find((x) => x.key === a); const it = byId(l.id); if (isTop(it) || it.type === 'signature') openItem(l.id, 'checkout', a); else openItem(l.id, 'checkout', a); },
+  edit: (a) => { const l = S.cart.find((x) => x.key === a); openItem(l.id, 'checkout', a); },
   lq: (a) => { const [k, d] = a.split('|'); const l = S.cart.find((x) => x.key === k); l.qty += +d;
     if (l.qty <= 0) { const el = document.querySelector(`.line[data-key="${k}"]`); S.cart = S.cart.filter((x) => x !== l); if (S.gift && giftUsed() <= 0) S.gift = null;
       if (el) { el.classList.add('out'); setTimeout(render, 240); return; } }
@@ -762,9 +769,10 @@ function demo(kind) {
   S.orderType = S.orderType || 'dine';
   if (kind !== 'guest') S.member = { ...DEMO_MEMBER };
   if (!S.cart.length) {
-    addLine({ id: 'bowl-works', base: 'bowl-works', picks: { Crunchy: ['granola'], Fruits: ['banana', 'strawberry'], Creamy: ['pb'] }, qty: 1, unit: 18.90, desc: '500 ml, Granola, Peanut butter, Banana, Strawberry' });
-    addLine({ id: 'super-glow', qty: 1, unit: 17.90, desc: '' });
-    addLine({ id: 'oakbar-coconut', qty: 2, unit: 4.90, desc: '' });
+    const st = { id: 'chipotle-chicken', picks: { size: ['l'], leave: ['Pickled Onions'], roll: ['roll'] }, qty: 1 };
+    addLine({ ...st, base: null, unit: unitFor(st), desc: describe(st) });
+    addLine({ id: 'wild-berry', qty: 1, unit: 12.90, desc: '' });
+    addLine({ id: 'urban-kombucha', qty: 2, unit: 5.50, desc: '' });
   }
 }
 function boot() {
@@ -772,10 +780,10 @@ function boot() {
   const s = h.get('s');
   if (h.get('demo')) demo(h.get('demo') === 'guest' ? 'guest' : 'member');
   if (s && SCREENS[s] && s !== 'splash') {
-    if (s === 'item') S.item = { id: h.get('item') || 'bowl-works', base: isTop(byId(h.get('item') || 'bowl-works')) ? (h.get('item') || 'bowl-works') : null, picks: {}, qty: 1, from: 'menu' };
+    if (s === 'item') { const id = byId(h.get('item')) ? h.get('item') : 'chipotle-chicken'; S.item = { id, base: null, picks: defaultPicks(byId(id)), qty: 1, from: 'menu' }; }
     if (s === 'done') { S.orderNo = '5125'; S.paid = total(); S.earned = earnPoints(); S.payWith = 'card'; }
     S.screen = s; history.replaceState({ screen: s }, '', location.hash); render();
-    if (h.get('sheet')) openSheet(h.get('sheet'), h.get('sheet') === 'related' ? { from: 'bowl-works', sel: [] } : h.get('sheet') === 'gift' ? { no: '5000100020007781' } : {});
+    if (h.get('sheet')) openSheet(h.get('sheet'), h.get('sheet') === 'related' ? { from: S.item ? S.item.id : 'chipotle-chicken', sel: [] } : h.get('sheet') === 'gift' ? { no: '5000100020007781' } : {});
     return;
   }
   S.screen = 'splash'; render();
@@ -787,7 +795,7 @@ function framePreview() {
   const embedded = new URLSearchParams(location.search).has('embed') || window.self !== window.top;
   if (embedded || !matchMedia('(min-width: 500px)').matches) return false;
   document.documentElement.className = 'framed';
-  document.body.innerHTML = `<iframe id="phone" title="OAKBERRY web app" src="${location.pathname}?embed=1${location.hash}" width="402" height="874"></iframe>`;
+  document.body.innerHTML = `<iframe id="phone" title="${BRAND.name} web app" src="${location.pathname}?embed=1${location.hash}" width="402" height="874"></iframe>`;
   const phone = document.getElementById('phone');
   const fit = () => { phone.style.transform = `translate(-50%, -50%) scale(${Math.min(1, (innerHeight - 40) / 874, (innerWidth - 40) / 402)})`; };
   fit(); addEventListener('resize', fit);
